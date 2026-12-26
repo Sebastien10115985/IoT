@@ -75,6 +75,73 @@ class AlarmEventRecord(Base):
     __table_args__ = (Index("ix_alarm_device_state", "device_id", "state"),)
 
 
+class ParamTemplateRecord(Base):
+    """参数模板（见 docs/database-model.md）。"""
+
+    __tablename__ = "param_templates"
+
+    template_id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(default="")
+    description: Mapped[str] = mapped_column(default="")
+
+
+class PointRecord(Base):
+    """测点定义；与采集器 JSON Schema 一一对应。"""
+
+    __tablename__ = "points"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    template_id: Mapped[str] = mapped_column(index=True)
+    key: Mapped[str] = mapped_column()
+    fc: Mapped[int] = mapped_column(default=3)
+    addr: Mapped[int] = mapped_column(default=0)
+    count: Mapped[int] = mapped_column(default=1)
+    type: Mapped[str] = mapped_column(default="int16")
+    byte_order: Mapped[str] = mapped_column(default="AB")
+    scale: Mapped[float] = mapped_column(default=1.0)
+    offset: Mapped[float] = mapped_column(default=0.0)
+    unit: Mapped[str] = mapped_column(default="")
+    low: Mapped[float | None] = mapped_column(default=None)
+    high: Mapped[float | None] = mapped_column(default=None)
+
+    __table_args__ = (UniqueConstraint("template_id", "key", name="uq_point_template_key"),)
+
+
+class DeviceConfigRecord(Base):
+    """设备实例配置；所属模板与采集器点表一致。"""
+
+    __tablename__ = "devices"
+
+    device_id: Mapped[str] = mapped_column(primary_key=True)
+    device_name: Mapped[str] = mapped_column(default="")
+    site: Mapped[str] = mapped_column(default="site01")
+    module_id: Mapped[str] = mapped_column(default="mm01")
+    cabinet_id: Mapped[str] = mapped_column(default="")
+    template_id: Mapped[str] = mapped_column(index=True)
+    protocol: Mapped[str] = mapped_column(default="modbus-tcp")
+    host: Mapped[str] = mapped_column(default="127.0.0.1")
+    port: Mapped[int] = mapped_column(default=502)
+    slave_id: Mapped[int] = mapped_column(default=1)
+    poll_interval_ms: Mapped[int] = mapped_column(default=2000)
+    timeout_ms: Mapped[int] = mapped_column(default=1000)
+    retry: Mapped[int] = mapped_column(default=3)
+    enabled: Mapped[bool] = mapped_column(default=True)
+    model_binding: Mapped[str] = mapped_column(default="")
+
+
+class ConfigVersionRecord(Base):
+    """版本化配置快照与生效状态。"""
+
+    __tablename__ = "config_versions"
+
+    version: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    created_at: Mapped[int] = mapped_column(default=0)
+    applied_at: Mapped[int | None] = mapped_column(default=None)
+    checksum: Mapped[str] = mapped_column(default="")
+    payload_json: Mapped[str] = mapped_column(default="{}")
+    status: Mapped[str] = mapped_column(default="validated")
+
+
 def _configure_sqlite(engine: Engine) -> None:
     @event.listens_for(engine, "connect")
     def set_sqlite_pragma(dbapi_connection, _record) -> None:

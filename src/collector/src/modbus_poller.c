@@ -241,6 +241,19 @@ int iot_poller_next_delay_ms(iot_poller_t *poller)
     return (int)best;
 }
 
+void iot_poller_transfer_seq(iot_poller_t *from, iot_poller_t *to)
+{
+    if (!from || !to) return;
+    for (size_t i = 0; i < to->count; ++i) {
+        for (size_t j = 0; j < from->count; ++j) {
+            if (strcmp(to->devices[i].cfg->device_id, from->devices[j].cfg->device_id) == 0) {
+                to->devices[i].seq = from->devices[j].seq;
+                break;
+            }
+        }
+    }
+}
+
 void iot_poller_destroy(iot_poller_t *poller)
 {
     if (!poller) return;

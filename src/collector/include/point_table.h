@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define IOT_MAX_POINTS_PER_DEVICE 32
 #define IOT_MAX_ID_LEN   48
 #define IOT_MAX_KEY_LEN  32
 #define IOT_MAX_HOST_LEN 64

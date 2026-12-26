@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define IOT_MAX_SAMPLE_VALUES 32
+#define IOT_MAX_SAMPLE_VALUES IOT_MAX_POINTS_PER_DEVICE
 
 /* 采样质量：good=正常 / bad=本次读取失败 / stale=连续失败后保持旧值 */
 typedef enum {
@@ -43,6 +43,9 @@ int  iot_poller_run_once(iot_poller_t *poller);
 
 /* 距离下一次到期轮询的毫秒数，供主循环 select/sleep 使用。 */
 int  iot_poller_next_delay_ms(iot_poller_t *poller);
+
+/* 配置热重载时把同名设备的 seq 迁移到新调度器，避免下游误判乱序。 */
+void iot_poller_transfer_seq(iot_poller_t *from, iot_poller_t *to);
 
 void iot_poller_destroy(iot_poller_t *poller);
 

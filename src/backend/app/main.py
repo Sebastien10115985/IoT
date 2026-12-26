@@ -16,9 +16,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .alarm_engine import AlarmEngine
 from .config import settings
+from .config_manager import ConfigManager
 from .db import init_db
 from .mqtt_client import MqttBridge
-from .routers import alarms, devices, health, history
+from .routers import alarms, config, devices, health, history
 from .store import TelemetryStore
 from .ws_hub import WebSocketHub
 
@@ -32,10 +33,12 @@ async def lifespan(app: FastAPI):
     store = TelemetryStore(engine)
     hub = WebSocketHub(batch_interval=1.0)
     alarm_engine = AlarmEngine(store, hub)
+    config_manager = ConfigManager(engine)
     app.state.engine = engine
     app.state.store = store
     app.state.ws_hub = hub
     app.state.alarm_engine = alarm_engine
+    app.state.config_manager = config_manager
 
     def on_snapshot(snapshot) -> None:
         alarm_engine.evaluate(snapshot)
@@ -53,7 +56,7 @@ async def lifespan(app: FastAPI):
             "online": snapshot.online, "ts": snapshot.ts,
         })
 
-    bridge = MqttBridge(settings, on_snapshot, store, on_status)
+    bridge = MqttBridge(settings, on_snapshot, store, on_status, config_manager.set_reload_result)
     app.state.mqtt_bridge = bridge
     bridge.start()
 
@@ -67,7 +70,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="IoT 微模块监控后端",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -83,6 +86,7 @@ app.include_router(health.router, prefix="/api")
 app.include_router(devices.router, prefix="/api")
 app.include_router(history.router, prefix="/api")
 app.include_router(alarms.router, prefix="/api")
+app.include_router(config.router, prefix="/api")
 
 
 @app.websocket("/ws/telemetry")

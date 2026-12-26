@@ -24,6 +24,9 @@ typedef struct {
 
 typedef struct iot_mqtt_publisher iot_mqtt_publisher_t;
 
+/* 配置重载请求回调：由主循环执行加载与切换，避免回调线程操作活动点表。 */
+typedef void (*iot_config_reload_cb)(const char *config_path, int version, void *user);
+
 iot_mqtt_publisher_t *iot_mqtt_publisher_create(const iot_mqtt_config_t *cfg);
 
 /* 建立连接并注册遗嘱消息（status=offline, retained）。 */
@@ -36,6 +39,14 @@ int  iot_mqtt_publish_device_sample(iot_mqtt_publisher_t *pub, const iot_device_
 
 /* 发布在线状态，online=1/0；retained，供新订阅者立即获得当前状态。 */
 int  iot_mqtt_publish_status(iot_mqtt_publisher_t *pub, const char *device_id, int online);
+
+/* 订阅 {prefix}/config/reload 并注册重载回调（主循环执行实际切换）。 */
+void iot_mqtt_publisher_set_reload_callback(iot_mqtt_publisher_t *pub,
+                                            iot_config_reload_cb cb, void *user);
+
+/* 发布配置重载结果到 {prefix}/config/status，status=applied/rejected。 */
+int  iot_mqtt_publish_config_status(iot_mqtt_publisher_t *pub, int version,
+                                    const char *status, const char *reason);
 
 void iot_mqtt_publisher_destroy(iot_mqtt_publisher_t *pub);
 

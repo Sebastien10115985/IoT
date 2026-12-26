@@ -19,10 +19,11 @@ log = logging.getLogger(__name__)
 
 SnapshotCallback = Callable[[DeviceSnapshot], None]
 StatusCallback = Callable[[DeviceSnapshot], None]
+ConfigStatusCallback = Callable[[dict], None]
 
 
 class MqttBridge:
-    """订阅 {prefix}/+/telemetry 与 {prefix}/+/status，维护快照与历史落盘。"""
+    """订阅遥测、在线状态与配置重载结果，发布配置重载命令。"""
 
     def __init__(
         self,
@@ -30,10 +31,12 @@ class MqttBridge:
         on_snapshot: SnapshotCallback,
         store: TelemetryStore,
         on_status: StatusCallback | None = None,
+        on_config_status: ConfigStatusCallback | None = None,
     ) -> None:
         self._settings = settings
         self._on_snapshot = on_snapshot
         self._on_status = on_status
+        self._on_config_status = on_config_status
         self._store = store
         self._connected = False
         self._client = mqtt.Client(
@@ -72,13 +75,19 @@ class MqttBridge:
     def get(self, device_id: str) -> DeviceSnapshot | None:
         return self._store.get(device_id)
 
+    def publish_config_reload(self, command: dict) -> None:
+        topic = f"{self._settings.mqtt_topic_prefix}/config/reload"
+        self._client.publish(topic, json.dumps(command, ensure_ascii=False), qos=1)
+        log.info("published config reload command: %s", topic)
+
     # -- paho 回调 ----------------------------------------------------------
     def _handle_connect(self, client, userdata, flags, reason_code, properties) -> None:
         self._connected = reason_code.value == 0 if hasattr(reason_code, "value") else True
         prefix = self._settings.mqtt_topic_prefix
         client.subscribe(f"{prefix}/+/telemetry", qos=1)
         client.subscribe(f"{prefix}/+/status", qos=1)
-        log.info("MQTT subscribed: %s (+/telemetry, +/status), rc=%s", prefix, reason_code)
+        client.subscribe(f"{prefix}/config/status", qos=1)
+        log.info("MQTT subscribed: %s (+/telemetry, +/status, config/status), rc=%s", prefix, reason_code)
 
     def _handle_disconnect(self, client, userdata, disconnect_flags, reason_code, properties) -> None:
         self._connected = False
@@ -91,6 +100,9 @@ class MqttBridge:
                 snapshot = self._store.accept(TelemetryMessage.model_validate(payload))
                 if snapshot is not None:
                     self._on_snapshot(snapshot)
+            elif msg.topic.endswith("/config/status"):
+                if self._on_config_status:
+                    self._on_config_status(payload)
             elif msg.topic.endswith("/status"):
                 self._handle_status(msg.topic, DeviceStatus.model_validate(payload))
             else:

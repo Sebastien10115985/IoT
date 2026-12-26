@@ -27,6 +27,8 @@ struct iot_mqtt_publisher {
     MQTTAsync         client;
 #endif
     int               connected;
+    iot_config_reload_cb reload_cb;
+    void             *reload_user;
 };
 
 iot_mqtt_publisher_t *iot_mqtt_publisher_create(const iot_mqtt_config_t *cfg)
@@ -40,7 +42,7 @@ iot_mqtt_publisher_t *iot_mqtt_publisher_create(const iot_mqtt_config_t *cfg)
     snprintf(pub->client_id, sizeof(pub->client_id), "%s",
              cfg->client_id ? cfg->client_id : "iot-collector");
     snprintf(pub->prefix, sizeof(pub->prefix), "%s",
-             cfg->topic_prefix ? cfg->topic_prefix : "iot/mm01");
+             cfg->topic_prefix ? cfg->topic_prefix : "dc/site01/mm01");
     return pub;
 }
 
@@ -57,9 +59,44 @@ static void on_connection_lost(void *context, char *cause)
 static void on_connect(void *context, MQTTAsync_successData *response)
 {
     iot_mqtt_publisher_t *pub = (iot_mqtt_publisher_t *)context;
+    char topic[IOT_TOPIC_LEN];
     (void)response;
     pub->connected = 1;
     printf("[info] mqtt connected\n");
+    if (pub->reload_cb) {
+        snprintf(topic, sizeof(topic), "%s/config/reload", pub->prefix);
+        MQTTAsync_subscribe(pub->client, topic, pub->cfg.qos, NULL);
+        printf("[info] subscribed config reload: %s\n", topic);
+    }
+}
+
+static int on_message_arrived(void *context, char *topic_name, int topic_len,
+                              MQTTAsync_message *message)
+{
+    iot_mqtt_publisher_t *pub = (iot_mqtt_publisher_t *)context;
+    (void)topic_len;
+    if (pub && pub->reload_cb && message && message->payload &&
+        topic_name && strstr(topic_name, "/config/reload") != NULL) {
+#if defined(IOT_HAVE_CJSON)
+        char *text = (char *)malloc((size_t)message->payloadlen + 1);
+        if (text) {
+            cJSON *root;
+            cJSON *path_item, *ver_item;
+            memcpy(text, message->payload, (size_t)message->payloadlen);
+            text[message->payloadlen] = '\0';
+            root = cJSON_Parse(text);
+            if (root) {
+                path_item = cJSON_GetObjectItemCaseSensitive(root, "config_path");
+                ver_item  = cJSON_GetObjectItemCaseSensitive(root, "version");
+                if (cJSON_IsString(path_item) && cJSON_IsNumber(ver_item))
+                    pub->reload_cb(path_item->valuestring, (int)ver_item->valuedouble, pub->reload_user);
+                cJSON_Delete(root);
+            }
+            free(text);
+        }
+#endif
+    }
+    return 1; /* 返回 1 由 Paho 释放 message 与 topic_name */
 }
 
 static void on_connect_failure(void *context, MQTTAsync_failureData *response)
@@ -80,7 +117,8 @@ int iot_mqtt_publisher_connect(iot_mqtt_publisher_t *pub)
                           MQTTCLIENT_PERSISTENCE_NONE, NULL);
     if (rc != MQTTASYNC_SUCCESS) return -1;
 
-    MQTTAsync_setCallbacks(pub->client, pub, on_connection_lost, NULL, NULL);
+    MQTTAsync_setCallbacks(pub->client, pub, on_connection_lost,
+                           on_message_arrived, NULL);
 
     /* 遗嘱：采集服务异常掉线时，由 Broker 代为发布 offline（retained） */
     snprintf(status_topic, sizeof(status_topic), "%s/service/status", pub->prefix);
@@ -216,6 +254,28 @@ int iot_mqtt_publish_status(iot_mqtt_publisher_t *pub, const char *device_id, in
              online ? "true" : "false", (long long)time(NULL) * 1000,
              online ? "normal" : "shutdown");
     return publish(pub, topic, payload, 1);
+}
+
+void iot_mqtt_publisher_set_reload_callback(iot_mqtt_publisher_t *pub,
+                                            iot_config_reload_cb cb, void *user)
+{
+    if (!pub) return;
+    pub->reload_cb   = cb;
+    pub->reload_user = user;
+}
+
+int iot_mqtt_publish_config_status(iot_mqtt_publisher_t *pub, int version,
+                                   const char *status, const char *reason)
+{
+    char topic[IOT_TOPIC_LEN];
+    char payload[512];
+
+    if (!pub || !status || !reason) return -1;
+    snprintf(topic, sizeof(topic), "%s/config/status", pub->prefix);
+    snprintf(payload, sizeof(payload),
+             "{\"version\":%d,\"status\":\"%s\",\"reason\":\"%s\",\"ts\":%lld}",
+             version, status, reason, (long long)time(NULL) * 1000);
+    return publish(pub, topic, payload, 0);
 }
 
 void iot_mqtt_publisher_destroy(iot_mqtt_publisher_t *pub)

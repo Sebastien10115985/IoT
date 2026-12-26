@@ -15,6 +15,8 @@
 | `{prefix}/service/status` | 采集 → Broker | 1 | true | 采集进程 LWT，掉线时 `{"online":false,"reason":"lwt"}` |
 | `{prefix}/{device_id}/alarm` | 后端 → Broker | 1 | false | 告警事件（可选镜像；主通道为后端入库 + WebSocket） |
 | `{prefix}/{device_id}/command` | 后端 → 采集 | 1 | false | 预留下行控制，本期不启用 |
+| `{prefix}/config/reload` | 后端 → 采集 | 1 | false | 配置重载命令 `{"version":N,"config_path":"...","checksum":"..."}` |
+| `{prefix}/config/status` | 采集 → 后端 | 1 | false | 重载结果 `{"version":N,"status":"applied"/"rejected","reason":"..."}` |
 
 `prefix` 建议格式：`dc/{site}/{module}`；`device_id` 全局唯一，如 `MM01-TH-01`。
 服务端订阅 `{prefix}/+/telemetry` 与 `{prefix}/+/status`，因此 `service/status` 也会命中 `+` 位置，后端需将 `device_id == "service"` 作为采集进程状态单独处理，不得当成设备写入快照。
@@ -100,4 +102,5 @@
 - `GET /api/health`、`GET /api/devices`、`GET /api/devices/{device_id}`（现有）
 - `GET /api/history?device_id=&key=&start=&end=&limit=&bucket=`（阶段 2）
 - `GET /api/alarms`、`POST /api/alarms/{alarm_id}/ack`、`POST /api/alarms/{alarm_id}/silence`（阶段 3）
-- 设备 / 参数模板 / 测点 CRUD 与配置导出（阶段 4）
+- 设备 / 参数模板 / 测点 CRUD：`GET /api/config`、`POST/DELETE /api/config/devices`、`POST/DELETE /api/config/templates`、`POST/DELETE /api/config/templates/{template_id}/points`
+- 配置版本与重载：`GET /api/config/export`、`GET /api/config/versions`、`POST /api/config/validate`、`POST /api/config/reload`、`GET /api/config/reload/status`（阶段 4）

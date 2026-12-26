@@ -199,6 +199,8 @@ MQTT 和 HTTP 配置项见 `.env.example`。应用直接读取环境变量，不
 
 告警规则见 `configs/alarm_rules.example.json`（阈值默认从 `configs/points.example.json` 的 `low`/`high` 自动生成，另可配置变化率），支持去抖、迟滞恢复、重复抑制、通信中断次生告警抑制、确认/静默/备注与活动告警持久化；WebSocket 推送 `alarm:new`、`alarm:resolved`、`device:status`，重连首帧附带 `alarm:snapshot`。
 
+配置管理：通过 `GET /api/config`、`POST /api/config/devices|templates|templates/{id}/points` 及对应 `DELETE` 维护设备/模板/测点，遵循 `configs/points.schema.json` 严格校验；非法配置被拒绝且不影响当前生效配置。每次变更生成 `config_versions` 版本，可用 `GET /api/config/export?version=N` 导出。`POST /api/config/reload` 通过 `{prefix}/config/reload` 通知采集器加载 `configs/points.active.json`，采集器校验通过后切换点表（保留 seq）并回发 `{prefix}/config/status`（`applied`/`rejected`），结果可在 `GET /api/config/reload/status` 查询。
+
 ### 5.4 Vue 3 前端
 
 要求 Node.js 20.19 或更高版本：
@@ -296,7 +298,7 @@ cmake --build --preset msvc
 - 前端已执行 Vite 构建和 `vue-tsc` 类型检查（需在具备 Node.js ≥20.19 的环境复验）。
 - 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
 - 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
-- Modbus TCP 模拟器、后端持久化与告警闭环已通过 20 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。
+- Modbus TCP 模拟器、后端持久化、告警闭环与配置管理已通过 25 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、配置 CRUD/严格校验/版本导出/重载反馈、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。
 - 当前阶段不包含生产部署、数据库持久化和完整安全加固。
 - 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 
