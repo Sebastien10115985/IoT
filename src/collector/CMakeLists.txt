@@ -42,8 +42,10 @@ endif()
 
 if(MSVC)
     target_compile_options(iot-collector PRIVATE /W4 /utf-8)
+    # 强制预包含精简 config.h，使 HAVE_NETINET_* 等宏早于 modbus-tcp.c 顶部条件编译
+    target_compile_options(iot-collector PRIVATE /FIconfig.h)
 else()
-    target_compile_options(iot-collector PRIVATE -Wall -Wextra)
+    target_compile_options(iot-collector PRIVATE -Wall -Wextra -include config.h)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
