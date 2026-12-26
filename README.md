@@ -313,11 +313,12 @@ cmake --build --preset msvc
 
 ## 7. 当前验证状态
 
-- 前端已执行 Vite 构建和 `vue-tsc` 类型检查；阶段 5 新增总览指标卡、告警列表/告警中心、设备详情与真实历史趋势图，阶段 6 新增官网静态模拟 Demo 后，**需在具备 Node.js ≥20.19 的环境重新执行 `npm run type-check --prefix src/frontend`、`npm run build --prefix src/frontend` 与 `npm run build:demo --prefix src/frontend` 复验**（本机暂无 Node.js，构建产物尚未生成）。
-- 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
-- 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
-- Modbus TCP 模拟器、后端持久化、告警闭环与配置管理已通过 25 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、配置 CRUD/严格校验/版本导出/重载反馈、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。
-- 当前阶段不包含生产部署、数据库持久化和完整安全加固。
+- 前端在 CentOS Stream 9 / Node 22.23.5 上已通过 `npm run type-check --prefix src/frontend`、`npm run build --prefix src/frontend` 与 `npm run build:demo --prefix src/frontend`（生成 `src/frontend/dist` 与 `src/frontend/dist-demo`）。
+- 后端已通过 HTTP 测试客户端检查 `/`、`/api/health`、`/api/devices`、`/api/history`、`/api/alarms` 和配置管理接口。
+- 采集器已在 CentOS Stream 9（GCC 11.5 / CMake 3.31.8 / Ninja 1.10.2）按第 4.2 节命令完成 Linux 实机编译，生成 `build/linux/src/collector/iot-collector`。
+- Modbus TCP 模拟器、后端持久化、告警闭环与配置管理已通过 25 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、配置 CRUD/严格校验/版本导出/重载反馈、HTTP 接口）。
+- 已完成端到端联调：模拟器 → 采集器（真实 FC03/04）→ Mosquitto → 后端 → 历史落盘与告警；注入 `invalid_value` 故障后后端产生 `MM01-TH-01:temperature:high` 告警。
+- 当前阶段不包含生产部署、数据库持久化和完整安全加固（对应阶段 7）。
 - 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 
 ## 8. 许可证

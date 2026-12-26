@@ -2,6 +2,7 @@
 build/
 out/
 dist/
+dist-demo/
 cmake-build-*/
 *.o
 *.obj
