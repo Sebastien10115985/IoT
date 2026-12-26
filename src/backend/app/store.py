@@ -65,12 +65,21 @@ class TelemetryStore:
 
             if msg.seq > 0:
                 if msg.seq <= last_seq:
-                    if msg.seq == last_seq:
+                    # 采集器进程重启后 seq 从 1 重新计数，但时间戳随时钟前进。
+                    # 若 seq 回退/持平而 ts 更新，判定为采集器重启并重置水位，
+                    # 否则按 QoS 1 重传重复帧或乱序旧帧丢弃。
+                    if current.ts and msg.ts > current.ts:
+                        log.warning(
+                            "collector restart detected for %s: seq %d -> %d, reset watermark",
+                            msg.device_id, last_seq, msg.seq,
+                        )
+                    elif msg.seq == last_seq:
                         self.duplicate_count += 1
+                        return None
                     else:
                         self.out_of_order_count += 1
-                    return None
-                if last_seq > 0 and msg.seq > last_seq + 1:
+                        return None
+                elif last_seq > 0 and msg.seq > last_seq + 1:
                     self.gap_count += 1
                     log.warning("seq gap for %s: %d -> %d", msg.device_id, last_seq, msg.seq)
             elif current.ts and msg.ts < current.ts:
@@ -109,7 +118,7 @@ class TelemetryStore:
                             template_id=msg.template_id or "",
                             online=True,
                             last_ts=msg.ts,
-                            last_seq=max(last_seq, msg.seq),
+                            last_seq=self._last_seq.get(msg.device_id, last_seq),
                             last_quality=msg.quality,
                         )
                     )

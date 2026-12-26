@@ -200,3 +200,4 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 ## 8. 已知问题
 
 - 采集器日志偶发 `[warn] publish failed: <device_id>`：`MQTTAsync_connect` 为异步调用，`iot_mqtt_publisher_connect` 返回时连接尚未建立，首个轮询样本可能先于 `on_connect` 回调发出（见 `src/collector/src/mqtt_publisher.c:146`、`src/collector/src/main.c:147`）。后续轮询自动成功，不影响数据链路；彻底消除可在连接函数中等待 `on_connect` 后再启动轮询（下一阶段小改动）。
+- 采集器进程重启后 `seq` 从 1 重新计数，可能与后端 SQLite 持久化的 `last_seq` 冲突：后端 `store.py` 已通过 `ts > current.ts` 识别采集器重启并重置水印，同时 `telemetry` 表幂等键使用 `(device_id, key, ts)`（见 `db.py` 的 `_migrate_telemetry_unique_key`，旧库 `deploy/iot.db` 会在启动时自动迁移），避免 `seq` 复用导致历史落库 `IntegrityError` 回滚。这样前端在采集器/后端重启后仍能持续收到实时值与历史曲线。

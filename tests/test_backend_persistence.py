@@ -87,6 +87,66 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(snap.seq, 11)
         engine2.dispose()
 
+    def test_collector_restart_resets_seq_watermark(self) -> None:
+        # 采集器重启前已持久化到 seq=909
+        self.store.accept(frame("MM01-TH-01", 908, 1000, {"temperature": 23.5}))
+        self.store.accept(frame("MM01-TH-01", 909, 2000, {"temperature": 24.5}))
+        self.engine.dispose()
+
+        # 后端重启恢复水位 909，同时采集器进程重启使 seq 从 1 重新计数但 ts 更新
+        engine2 = init_db(make_engine(self.db_url))
+        store2 = TelemetryStore(engine2)
+        recovered = store2.accept(frame("MM01-TH-01", 1, 3000, {"temperature": 25.5}))
+        assert recovered is not None
+        self.assertEqual(recovered.seq, 1)
+        self.assertEqual(recovered.values["temperature"], 25.5)
+        nxt = store2.accept(frame("MM01-TH-01", 2, 4000, {"temperature": 26.5}))
+        assert nxt is not None
+        self.assertEqual(nxt.seq, 2)
+
+        # 采集器重启后的新帧也能正常落库到 telemetry 历史
+        self.assertEqual(
+            len(store2.history("MM01-TH-01", key="temperature")["points"]), 4
+        )
+        # 数据库水位已同步为 2，再次重启后端也不会退回 909
+        engine2.dispose()
+        engine3 = init_db(make_engine(self.db_url))
+        store3 = TelemetryStore(engine3)
+        self.assertIsNone(store3.accept(frame("MM01-TH-01", 2, 4000, {"temperature": 99.0})))
+        self.assertEqual(store3.duplicate_count, 1)
+        engine3.dispose()
+
+    def test_migrate_legacy_seq_unique_constraint(self) -> None:
+        import sqlite3
+
+        # 构造带旧 (device_id, seq, key) 唯一约束的库
+        raw = sqlite3.connect(Path(self.tmp.name) / "iot.db")
+        raw.execute("DROP TABLE IF EXISTS telemetry")
+        raw.execute(
+            "CREATE TABLE telemetry ("
+            "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "
+            "device_id VARCHAR NOT NULL, \"key\" VARCHAR NOT NULL, "
+            "ts INTEGER NOT NULL, seq INTEGER NOT NULL, "
+            "value DOUBLE NOT NULL, quality VARCHAR NOT NULL, "
+            "CONSTRAINT uq_telemetry_device_seq_key UNIQUE (device_id, seq, \"key\"))"
+        )
+        raw.execute(
+            "INSERT INTO telemetry (device_id, \"key\", ts, seq, value, quality) "
+            "VALUES ('MM01-TH-01', 'temperature', 1000, 909, 25.9, 'good')"
+        )
+        raw.commit()
+        raw.close()
+
+        engine2 = init_db(make_engine(self.db_url))
+        store2 = TelemetryStore(engine2)
+        # 采集器重启后 seq=1 与旧历史 seq=909 不冲突，且 ts 更新
+        accepted = store2.accept(frame("MM01-TH-01", 1, 2000, {"temperature": 26.5}))
+        self.assertIsNotNone(accepted)
+        self.assertEqual(
+            len(store2.history("MM01-TH-01", key="temperature")["points"]), 2
+        )
+        engine2.dispose()
+
     def test_history_filter_and_downsampling(self) -> None:
         for i in range(6):
             seq = i + 1

@@ -17,7 +17,11 @@ class Base(DeclarativeBase):
 
 
 class TelemetryRecord(Base):
-    """遥测历史点（见 docs/database-model.md）。(device_id, seq, key) 唯一保证幂等。"""
+    """遥测历史点（见 docs/database-model.md）。(device_id, key, ts) 唯一保证幂等。
+
+    seq 为采集器进程内自增序号，重启后归零复用，不能作为跨重启的持久唯一键；
+    ts 由采集时钟打点单调前进，QoS 1 重传同 ts 仍只落库一次。
+    """
 
     __tablename__ = "telemetry"
 
@@ -30,8 +34,8 @@ class TelemetryRecord(Base):
     quality: Mapped[str] = mapped_column()
 
     __table_args__ = (
-        # 同一设备同一序号的聚合帧只写入一次，QoS 1 重传不会重复落库
-        UniqueConstraint("device_id", "seq", "key", name="uq_telemetry_device_seq_key"),
+        # 同一设备同一测点同一时间戳只写入一次；采集器重启 seq 归零也不冲突
+        UniqueConstraint("device_id", "key", "ts", name="uq_telemetry_device_key_ts"),
         Index("ix_telemetry_device_key_ts", "device_id", "key", "ts"),
         {"sqlite_autoincrement": True},
     )
@@ -161,9 +165,50 @@ def make_engine(database_url: str | None = None) -> Engine:
     return engine
 
 
+def _migrate_telemetry_unique_key(engine: Engine) -> None:
+    """将旧库 telemetry 的 (device_id, seq, key) 唯一约束迁移为 (device_id, key, ts)。
+
+    旧约束在采集器重启 seq 归零后与历史冲突，导致整批遥测落库失败。仅 SQLite 且
+    检测到旧约束时执行一次，幂等且保留历史数据。
+    """
+    if engine.url.get_backend_name() != "sqlite":
+        return
+    with engine.begin() as conn:
+        row = conn.exec_driver_sql(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='telemetry'"
+        ).fetchone()
+        if not row or "uq_telemetry_device_seq_key" not in (row[0] or ""):
+            return
+        # (device_id, key, ts) 无重复时才重建；极端重复保留最早一行
+        conn.exec_driver_sql(
+            'CREATE TABLE telemetry_migrated ('
+            'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+            'device_id VARCHAR NOT NULL, '
+            '"key" VARCHAR NOT NULL, '
+            'ts INTEGER NOT NULL, '
+            'seq INTEGER NOT NULL, '
+            'value DOUBLE NOT NULL, '
+            'quality VARCHAR NOT NULL, '
+            'CONSTRAINT uq_telemetry_device_key_ts UNIQUE (device_id, "key", ts))'
+        )
+        conn.exec_driver_sql(
+            'INSERT INTO telemetry_migrated (id, device_id, "key", ts, seq, value, quality) '
+            'SELECT id, device_id, "key", ts, seq, value, quality FROM telemetry '
+            'GROUP BY device_id, "key", ts'
+        )
+        conn.exec_driver_sql("DROP TABLE telemetry")
+        conn.exec_driver_sql("ALTER TABLE telemetry_migrated RENAME TO telemetry")
+        conn.exec_driver_sql("CREATE INDEX ix_telemetry_device_id ON telemetry (device_id)")
+        conn.exec_driver_sql("CREATE INDEX ix_telemetry_ts ON telemetry (ts)")
+        conn.exec_driver_sql(
+            'CREATE INDEX ix_telemetry_device_key_ts ON telemetry (device_id, "key", ts)'
+        )
+
+
 def init_db(engine: Engine | None = None) -> Engine:
     engine = engine or make_engine()
     Base.metadata.create_all(engine)
+    _migrate_telemetry_unique_key(engine)
     return engine
 
 
