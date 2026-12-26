@@ -226,8 +226,9 @@ cmake --build --preset msvc
 
 - 前端已执行 Vite 构建和 `vue-tsc` 类型检查。
 - 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
-- 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证。
+- 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
 - 当前阶段不包含生产部署、数据库持久化和完整安全加固。
+- 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 
 ## 8. 许可证
 
