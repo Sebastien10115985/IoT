@@ -31,8 +31,8 @@ int  iot_mqtt_publisher_connect(iot_mqtt_publisher_t *pub);
 
 int  iot_mqtt_is_connected(const iot_mqtt_publisher_t *pub);
 
-/* 发布一条遥测；返回 0 表示已投递（异步发送，QoS1 由库保证重传）。 */
-int  iot_mqtt_publish_sample(iot_mqtt_publisher_t *pub, const iot_sample_t *sample);
+/* 发布一条设备级聚合遥测；返回 0 表示已投递（异步发送，QoS1 由库保证重传）。 */
+int  iot_mqtt_publish_device_sample(iot_mqtt_publisher_t *pub, const iot_device_sample_t *sample);
 
 /* 发布在线状态，online=1/0；retained，供新订阅者立即获得当前状态。 */
 int  iot_mqtt_publish_status(iot_mqtt_publisher_t *pub, const char *device_id, int online);

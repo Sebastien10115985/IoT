@@ -3,13 +3,15 @@
  *
  * 用法：
  *   iot-collector --config configs/points.example.json \
- *                 --broker tcp://127.0.0.1:1883 --prefix iot/mm01
+ *                 --broker tcp://127.0.0.1:1883 --prefix dc/site01/mm01
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <signal.h>
+#include <stdint.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #  include <windows.h>
@@ -31,12 +33,12 @@ static void on_signal(int sig)
     g_running = 0;
 }
 
-static void on_sample(const iot_sample_t *sample, void *user)
+static void on_sample(const iot_device_sample_t *sample, void *user)
 {
     iot_mqtt_publisher_t *pub = (iot_mqtt_publisher_t *)user;
-    if (iot_mqtt_publish_sample(pub, sample) != 0) {
+    if (iot_mqtt_publish_device_sample(pub, sample) != 0) {
         /* TODO: 发布失败时写入本地缓存（环形队列/SQLite），恢复后补传 */
-        fprintf(stderr, "[warn] publish failed: %s/%s\n", sample->device_id, sample->key);
+        fprintf(stderr, "[warn] publish failed: %s\n", sample->device_id);
     }
 }
 
@@ -49,7 +51,7 @@ int main(int argc, char **argv)
 {
     const char *config_path = "configs/points.example.json";
     const char *broker      = "tcp://127.0.0.1:1883";
-    const char *prefix      = "iot/mm01";
+    const char *prefix      = "dc/site01/mm01";
     char errbuf[256] = {0};
 
     for (int i = 1; i < argc; ++i) {
@@ -93,7 +95,12 @@ int main(int argc, char **argv)
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
+    /* 每台设备发布 retained 在线状态，供新订阅者立即获得当前状态 */
+    for (size_t i = 0; i < table.device_count; ++i)
+        iot_mqtt_publish_status(pub, table.devices[i].device_id, 1);
+
     printf("[info] collector running, ctrl+c to stop\n");
+    int64_t last_status_ms = (int64_t)time(NULL) * 1000;
     while (g_running) {
         int produced = iot_poller_run_once(poller);
         int delay = iot_poller_next_delay_ms(poller);
@@ -101,6 +108,13 @@ int main(int argc, char **argv)
         if (delay > 500) delay = 500;   /* 上限保证能响应退出与 MQTT 保活 */
         (void)produced;
         iot_sleep_ms((unsigned)delay);
+        /* 周期刷新 retained 状态（30s），避免 Broker 重启后状态丢失 */
+        int64_t now = (int64_t)time(NULL) * 1000;
+        if (now - last_status_ms >= 30000) {
+            for (size_t i = 0; i < table.device_count; ++i)
+                iot_mqtt_publish_status(pub, table.devices[i].device_id, 1);
+            last_status_ms = now;
+        }
     }
 
     for (size_t i = 0; i < table.device_count; ++i)

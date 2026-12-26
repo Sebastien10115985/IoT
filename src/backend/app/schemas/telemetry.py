@@ -1,4 +1,4 @@
-"""消息契约：与采集服务 src/collector/src/mqtt_publisher.c 的 JSON 字段保持一致。"""
+"""消息契约：与 docs/message-contract.md 及采集器 mqtt_publisher.c 保持一致。"""
 
 from __future__ import annotations
 
@@ -10,27 +10,32 @@ Quality = Literal["good", "bad", "stale"]
 
 
 class TelemetryMessage(BaseModel):
-    """{prefix}/{device_id}/telemetry 的有效载荷。"""
+    """{prefix}/{device_id}/telemetry 的有效载荷（设备级测点聚合帧）。"""
 
     device_id: str = Field(..., description="全局唯一设备 ID，如 MM01-TH-01")
-    ts: int = Field(..., description="毫秒时间戳")
-    seq: int = Field(0, description="单调递增序号，用于断线重连后对齐")
+    template_id: str = Field("", description="参数模板 ID，如 ID1")
+    ts: int = Field(..., description="采集时刻毫秒时间戳")
+    seq: int = Field(0, description="每设备单调递增序号，用于去重与乱序检测")
     quality: Quality = "good"
     values: dict[str, float] = Field(default_factory=dict)
 
 
 class DeviceStatus(BaseModel):
-    """{prefix}/{device_id}/status 的有效载荷（retained + LWT）。"""
+    """{prefix}/{device_id}/status 与 {prefix}/service/status（retained + LWT）。"""
 
     online: bool
+    ts: int = 0
+    reason: Literal["normal", "lwt", "shutdown"] | None = None
 
 
 class DeviceSnapshot(BaseModel):
     """对前端暴露的设备实时快照。"""
 
     device_id: str
+    template_id: str = ""
     online: bool = False
     ts: int = 0
+    seq: int = 0
     quality: Quality = "stale"
     values: dict[str, float] = Field(default_factory=dict)
 

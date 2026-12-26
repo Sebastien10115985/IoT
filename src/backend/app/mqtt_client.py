@@ -1,4 +1,4 @@
-"""MQTT 订阅：消费采集服务上报的遥测与在线状态。
+"""MQTT 订阅：消费采集服务上报的遥测与在线状态，交给持久化存储层。
 
 注意：paho-mqtt 2.x 使用回调 API v2（CallbackAPIVersion.VERSION2），与 1.x 不兼容。
 """
@@ -7,27 +7,35 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 from typing import Callable
 
 import paho.mqtt.client as mqtt
 
 from .config import Settings
 from .schemas import DeviceSnapshot, DeviceStatus, TelemetryMessage
+from .store import TelemetryStore
 
 log = logging.getLogger(__name__)
 
 SnapshotCallback = Callable[[DeviceSnapshot], None]
+StatusCallback = Callable[[DeviceSnapshot], None]
 
 
 class MqttBridge:
-    """订阅 {prefix}/+/telemetry 与 {prefix}/+/status，维护内存快照并回调上层。"""
+    """订阅 {prefix}/+/telemetry 与 {prefix}/+/status，维护快照与历史落盘。"""
 
-    def __init__(self, settings: Settings, on_snapshot: SnapshotCallback) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        on_snapshot: SnapshotCallback,
+        store: TelemetryStore,
+        on_status: StatusCallback | None = None,
+    ) -> None:
         self._settings = settings
         self._on_snapshot = on_snapshot
-        self._snapshots: dict[str, DeviceSnapshot] = {}
-        self._lock = threading.Lock()
+        self._on_status = on_status
+        self._store = store
+        self._connected = False
         self._client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id="iot-backend",
@@ -36,6 +44,7 @@ class MqttBridge:
         if settings.mqtt_username:
             self._client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
         self._client.on_connect = self._handle_connect
+        self._client.on_disconnect = self._handle_disconnect
         self._client.on_message = self._handle_message
 
     # -- 生命周期 -----------------------------------------------------------
@@ -47,58 +56,60 @@ class MqttBridge:
     def stop(self) -> None:
         self._client.loop_stop()
         self._client.disconnect()
+        self._connected = False
+
+    @property
+    def connected(self) -> bool:
+        return self._connected
+
+    @property
+    def store(self) -> TelemetryStore:
+        return self._store
 
     def snapshots(self) -> list[DeviceSnapshot]:
-        with self._lock:
-            return list(self._snapshots.values())
+        return self._store.snapshots()
 
     def get(self, device_id: str) -> DeviceSnapshot | None:
-        with self._lock:
-            return self._snapshots.get(device_id)
+        return self._store.get(device_id)
 
     # -- paho 回调 ----------------------------------------------------------
     def _handle_connect(self, client, userdata, flags, reason_code, properties) -> None:
+        self._connected = reason_code.value == 0 if hasattr(reason_code, "value") else True
         prefix = self._settings.mqtt_topic_prefix
         client.subscribe(f"{prefix}/+/telemetry", qos=1)
         client.subscribe(f"{prefix}/+/status", qos=1)
         log.info("MQTT subscribed: %s (+/telemetry, +/status), rc=%s", prefix, reason_code)
 
+    def _handle_disconnect(self, client, userdata, disconnect_flags, reason_code, properties) -> None:
+        self._connected = False
+        log.warning("MQTT disconnected: rc=%s", reason_code)
+
     def _handle_message(self, client, userdata, msg) -> None:
         try:
             payload = json.loads(msg.payload.decode("utf-8"))
             if msg.topic.endswith("/telemetry"):
-                data = TelemetryMessage.model_validate(payload)
-                snapshot = self._merge(data)
+                snapshot = self._store.accept(TelemetryMessage.model_validate(payload))
+                if snapshot is not None:
+                    self._on_snapshot(snapshot)
             elif msg.topic.endswith("/status"):
-                snapshot = self._merge_status(msg.topic, DeviceStatus.model_validate(payload))
+                self._handle_status(msg.topic, DeviceStatus.model_validate(payload))
             else:
                 return
         except Exception as exc:  # 非法报文只记录，不中断订阅循环
             log.warning("drop invalid message on %s: %s", msg.topic, exc)
-            return
-        if snapshot is not None:
-            self._on_snapshot(snapshot)
 
-    def _merge(self, data: TelemetryMessage) -> DeviceSnapshot:
-        with self._lock:
-            current = self._snapshots.get(data.device_id) or DeviceSnapshot(device_id=data.device_id)
-            # 断线重连后可能出现旧序号，丢弃乱序报文
-            if data.seq and current.ts and data.ts < current.ts:
-                return current
-            current.ts = data.ts
-            current.quality = data.quality
-            current.online = True
-            current.values.update(data.values)
-            self._snapshots[data.device_id] = current
-            return current
-
-    def _merge_status(self, topic: str, status: DeviceStatus) -> DeviceSnapshot | None:
+    def _handle_status(self, topic: str, status: DeviceStatus) -> None:
         parts = topic.split("/")
         if len(parts) < 3:
-            return None
+            return
         device_id = parts[-2]
-        with self._lock:
-            current = self._snapshots.get(device_id) or DeviceSnapshot(device_id=device_id)
-            current.online = status.online
-            self._snapshots[device_id] = current
-            return current
+        if device_id == "service":
+            # 采集进程 LWT：只把离线状态扩散到该进程下的设备
+            if not status.online:
+                for snapshot in self._store.mark_service_offline(status.reason or "lwt"):
+                    if self._on_status:
+                        self._on_status(snapshot)
+            return
+        snapshot = self._store.update_status(device_id, status.online, status.ts, status.reason)
+        if self._on_status:
+            self._on_status(snapshot)

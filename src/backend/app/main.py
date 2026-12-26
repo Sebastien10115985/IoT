@@ -15,8 +15,10 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
+from .db import init_db
 from .mqtt_client import MqttBridge
-from .routers import devices, health
+from .routers import devices, health, history
+from .store import TelemetryStore
 from .ws_hub import WebSocketHub
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -25,15 +27,28 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    engine = init_db()
+    store = TelemetryStore(engine)
     hub = WebSocketHub(batch_interval=1.0)
+    app.state.engine = engine
+    app.state.store = store
     app.state.ws_hub = hub
 
     def on_snapshot(snapshot) -> None:
-        hub.queue({"device_id": snapshot.device_id, "ts": snapshot.ts,
-                   "quality": snapshot.quality, "online": snapshot.online,
-                   "values": snapshot.values})
+        hub.queue({
+            "device_id": snapshot.device_id, "template_id": snapshot.template_id,
+            "ts": snapshot.ts, "seq": snapshot.seq,
+            "quality": snapshot.quality, "online": snapshot.online,
+            "values": snapshot.values,
+        })
 
-    bridge = MqttBridge(settings, on_snapshot)
+    def on_status(snapshot) -> None:
+        hub.queue_direct({
+            "type": "device:status", "device_id": snapshot.device_id,
+            "online": snapshot.online, "ts": snapshot.ts,
+        })
+
+    bridge = MqttBridge(settings, on_snapshot, store, on_status)
     app.state.mqtt_bridge = bridge
     bridge.start()
 
@@ -47,7 +62,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="IoT 微模块监控后端",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -61,6 +76,7 @@ app.add_middleware(
 
 app.include_router(health.router, prefix="/api")
 app.include_router(devices.router, prefix="/api")
+app.include_router(history.router, prefix="/api")
 
 
 @app.websocket("/ws/telemetry")
@@ -70,8 +86,12 @@ async def telemetry_ws(ws: WebSocket) -> None:
     try:
         # 首帧下发全量快照，后续只收批量增量，避免前端刷新空洞
         for snapshot in ws.app.state.mqtt_bridge.snapshots():
-            await ws.send_json({"type": "snapshot", "device_id": snapshot.device_id,
-                                "values": snapshot.values, "online": snapshot.online})
+            await ws.send_json({
+                "type": "snapshot", "device_id": snapshot.device_id,
+                "template_id": snapshot.template_id, "ts": snapshot.ts,
+                "seq": snapshot.seq, "quality": snapshot.quality,
+                "values": snapshot.values, "online": snapshot.online,
+            })
         while True:
             await ws.receive_text()  # 仅用于保活/检测断连
     except WebSocketDisconnect:

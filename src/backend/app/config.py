@@ -20,7 +20,7 @@ class Settings:
     mqtt_port: int = _int("IOT_MQTT_PORT", 1883)
     mqtt_username: str | None = os.getenv("IOT_MQTT_USERNAME")
     mqtt_password: str | None = os.getenv("IOT_MQTT_PASSWORD")
-    mqtt_topic_prefix: str = os.getenv("IOT_MQTT_TOPIC_PREFIX", "iot/mm01")
+    mqtt_topic_prefix: str = os.getenv("IOT_MQTT_TOPIC_PREFIX", "dc/site01/mm01")
     mqtt_use_tls: bool = os.getenv("IOT_MQTT_TLS", "0") == "1"
 
     # HTTP / WebSocket
@@ -32,6 +32,9 @@ class Settings:
 
     # 遥测保留：内存快照条数上限，后续由 VictoriaMetrics / PostgreSQL 承担持久化
     snapshot_max_points: int = _int("IOT_SNAPSHOT_MAX_POINTS", 20000)
+
+    # 关系/时序存储：Demo 默认 SQLite，可通过环境变量切换 PostgreSQL 等
+    database_url: str = os.getenv("IOT_DATABASE_URL", "sqlite:///./iot.db")
 
 
 settings = Settings()

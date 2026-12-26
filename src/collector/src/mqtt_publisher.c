@@ -7,9 +7,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef IOT_HAVE_PAHO
 #  include "MQTTAsync.h"
+#endif
+
+#ifdef IOT_HAVE_CJSON
+#  include "cJSON.h"
 #endif
 
 #define IOT_TOPIC_LEN 160
@@ -80,7 +85,7 @@ int iot_mqtt_publisher_connect(iot_mqtt_publisher_t *pub)
     /* 遗嘱：采集服务异常掉线时，由 Broker 代为发布 offline（retained） */
     snprintf(status_topic, sizeof(status_topic), "%s/service/status", pub->prefix);
     will.topicName = status_topic;
-    will.message   = "{\"online\":false}";
+    will.message   = "{\"online\":false,\"reason\":\"lwt\"}";
     will.retained  = 1;
     will.qos       = pub->cfg.qos;
 
@@ -139,21 +144,65 @@ int iot_mqtt_is_connected(const iot_mqtt_publisher_t *pub)
     return pub ? pub->connected : 0;
 }
 
-int iot_mqtt_publish_sample(iot_mqtt_publisher_t *pub, const iot_sample_t *sample)
+static const char *quality_str(iot_quality_t quality)
+{
+    switch (quality) {
+    case IOT_QUALITY_GOOD:  return "good";
+    case IOT_QUALITY_BAD:   return "bad";
+    case IOT_QUALITY_STALE: return "stale";
+    default:                return "stale";
+    }
+}
+
+int iot_mqtt_publish_device_sample(iot_mqtt_publisher_t *pub, const iot_device_sample_t *sample)
 {
     char topic[IOT_TOPIC_LEN];
-    char payload[512];
+    int rc = -1;
 
     if (!pub || !sample) return -1;
     snprintf(topic, sizeof(topic), "%s/%s/telemetry", pub->prefix, sample->device_id);
-    snprintf(payload, sizeof(payload),
-             "{\"device_id\":\"%s\",\"ts\":%lld,\"seq\":%u,\"quality\":\"%s\","
-             "\"values\":{\"%s\":%.4f}}",
-             sample->device_id, (long long)sample->timestamp_ms, sample->seq,
-             sample->quality == IOT_QUALITY_GOOD ? "good" :
-             (sample->quality == IOT_QUALITY_BAD ? "bad" : "stale"),
-             sample->key, sample->value);
-    return publish(pub, topic, payload, 0);
+
+#ifdef IOT_HAVE_CJSON
+    {
+        cJSON *root = cJSON_CreateObject();
+        cJSON *values = cJSON_CreateObject();
+        char *payload;
+
+        cJSON_AddStringToObject(root, "device_id", sample->device_id);
+        cJSON_AddStringToObject(root, "template_id", sample->template_id);
+        cJSON_AddNumberToObject(root, "ts", (double)sample->timestamp_ms);
+        cJSON_AddNumberToObject(root, "seq", (double)sample->seq);
+        cJSON_AddStringToObject(root, "quality", quality_str(sample->quality));
+        for (size_t i = 0; i < sample->value_count; ++i)
+            cJSON_AddNumberToObject(values, sample->keys[i], sample->values[i]);
+        cJSON_AddItemToObject(root, "values", values);
+        payload = cJSON_PrintUnformatted(root);
+        if (payload) {
+            rc = publish(pub, topic, payload, 0);
+            cJSON_free(payload);
+        }
+        cJSON_Delete(root);
+    }
+#else
+    {
+        char payload[2048];
+        size_t used = (size_t)snprintf(payload, sizeof(payload),
+                                      "{\"device_id\":\"%s\",\"template_id\":\"%s\","
+                                      "\"ts\":%lld,\"seq\":%u,\"quality\":\"%s\",\"values\":{",
+                                      sample->device_id, sample->template_id,
+                                      (long long)sample->timestamp_ms, sample->seq,
+                                      quality_str(sample->quality));
+        for (size_t i = 0; i < sample->value_count && used < sizeof(payload) - 64; ++i) {
+            int n = snprintf(payload + used, sizeof(payload) - used,
+                             "%s\"%s\":%.4f", i ? "," : "", sample->keys[i], sample->values[i]);
+            if (n < 0) break;
+            used += (size_t)n;
+        }
+        snprintf(payload + used, sizeof(payload) - used, "}}");
+        rc = publish(pub, topic, payload, 0);
+    }
+#endif
+    return rc;
 }
 
 int iot_mqtt_publish_status(iot_mqtt_publisher_t *pub, const char *device_id, int online)
@@ -163,7 +212,9 @@ int iot_mqtt_publish_status(iot_mqtt_publisher_t *pub, const char *device_id, in
 
     if (!pub || !device_id) return -1;
     snprintf(topic, sizeof(topic), "%s/%s/status", pub->prefix, device_id);
-    snprintf(payload, sizeof(payload), "{\"online\":%s}", online ? "true" : "false");
+    snprintf(payload, sizeof(payload), "{\"online\":%s,\"ts\":%lld,\"reason\":\"%s\"}",
+             online ? "true" : "false", (long long)time(NULL) * 1000,
+             online ? "normal" : "shutdown");
     return publish(pub, topic, payload, 1);
 }
 
