@@ -189,12 +189,15 @@ uvicorn app.main:app \
 - 健康检查：`http://127.0.0.1:8000/api/health`
 - 设备列表：`http://127.0.0.1:8000/api/devices`
 - 历史查询：`http://127.0.0.1:8000/api/history?device_id=MM01-TH-01&key=temperature&start=...&end=...&limit=1000&bucket_ms=60000`
+- 告警查询与处理：`GET /api/alarms`、`POST /api/alarms/{alarm_id}/ack`、`POST /api/alarms/{alarm_id}/silence`、`POST /api/alarms/{alarm_id}/note`
 - OpenAPI：`http://127.0.0.1:8000/docs`
 - WebSocket：`ws://127.0.0.1:8000/ws/telemetry`
 
 MQTT 和 HTTP 配置项见 `.env.example`。应用直接读取环境变量，不会自动加载 `.env` 文件。
 
 遥测数据默认持久化到 SQLite（当前工作目录 `iot.db`，由 `IOT_DATABASE_URL=sqlite:///./iot.db` 控制），可通过该环境变量切换到 PostgreSQL 等 SQLAlchemy 支持的数据库。后端按每设备 `(device_id, seq)` 做严格幂等与乱序丢弃，重启后从数据库恢复序号与设备状态。历史接口支持按测点、起止时间、返回点数限制与 `bucket_ms` 降采样（输出 `avg`/`min`/`max`/`count`）。
+
+告警规则见 `configs/alarm_rules.example.json`（阈值默认从 `configs/points.example.json` 的 `low`/`high` 自动生成，另可配置变化率），支持去抖、迟滞恢复、重复抑制、通信中断次生告警抑制、确认/静默/备注与活动告警持久化；WebSocket 推送 `alarm:new`、`alarm:resolved`、`device:status`，重连首帧附带 `alarm:snapshot`。
 
 ### 5.4 Vue 3 前端
 
@@ -293,7 +296,7 @@ cmake --build --preset msvc
 - 前端已执行 Vite 构建和 `vue-tsc` 类型检查（需在具备 Node.js ≥20.19 的环境复验）。
 - 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
 - 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
-- Modbus TCP 模拟器与后端持久化已通过 15 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。
+- Modbus TCP 模拟器、后端持久化与告警闭环已通过 20 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。
 - 当前阶段不包含生产部署、数据库持久化和完整安全加固。
 - 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "note": "告警规则示例。阈值规则默认从 configs/points.example.json 的 low/high 自动生成；此处可覆盖或增加变化率规则。",
+  "debounce_periods": 3,
+  "recover_periods": 3,
+  "comm_lost_debounce_periods": 2,
+  "comm_lost_recover_periods": 2,
+  "hysteresis_ratio": 0.02,
+  "rules": [
+    {
+      "device_id": "MM01-METER-01",
+      "key": "voltage_a",
+      "kind": "rate_of_change",
+      "max_rate_per_s": 5.0,
+      "level": "critical"
+    }
+  ]
+}

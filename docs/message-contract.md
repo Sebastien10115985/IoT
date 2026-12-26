@@ -87,6 +87,7 @@
 | `type` | 时机 | 载荷 |
 | --- | --- | --- |
 | `snapshot` | 建连/重连后首帧 | 全量设备当前值、在线状态 |
+| `alarm:snapshot` | 建连/重连后次帧 | 当前活动/已确认/静默告警列表（`items`） |
 | `telemetry_batch` | 每 1~2 秒窗口 | `items[]` 批量增量，含 `device_id, ts, seq, quality, online, values` |
 | `alarm:new` | 告警触发 | 活动告警对象 |
 | `alarm:resolved` | 告警恢复 | 已闭合告警对象（含 `cleared_at`） |

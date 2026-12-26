@@ -50,6 +50,31 @@ class DeviceStateRecord(Base):
     last_quality: Mapped[str] = mapped_column(default="stale")
 
 
+class AlarmEventRecord(Base):
+    """告警记录（见 docs/alarm-state-machine.md），活动告警重启后需保留。"""
+
+    __tablename__ = "alarm_events"
+
+    alarm_id: Mapped[str] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(index=True)
+    key: Mapped[str] = mapped_column(default="")
+    rule_kind: Mapped[str] = mapped_column(default="threshold")
+    level: Mapped[str] = mapped_column(default="warning")
+    state: Mapped[str] = mapped_column(default="active", index=True)
+    trigger_value: Mapped[float | None] = mapped_column(default=None)
+    threshold: Mapped[float | None] = mapped_column(default=None)
+    message: Mapped[str] = mapped_column(default="")
+    raised_at: Mapped[int] = mapped_column(default=0)
+    cleared_at: Mapped[int | None] = mapped_column(default=None)
+    last_seen_at: Mapped[int] = mapped_column(default=0)
+    ack_at: Mapped[int | None] = mapped_column(default=None)
+    ack_by: Mapped[str | None] = mapped_column(default=None)
+    silenced_until: Mapped[int | None] = mapped_column(default=None)
+    note: Mapped[str | None] = mapped_column(default=None)
+
+    __table_args__ = (Index("ix_alarm_device_state", "device_id", "state"),)
+
+
 def _configure_sqlite(engine: Engine) -> None:
     @event.listens_for(engine, "connect")
     def set_sqlite_pragma(dbapi_connection, _record) -> None:

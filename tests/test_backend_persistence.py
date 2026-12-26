@@ -123,7 +123,7 @@ class StoreTest(unittest.TestCase):
 class HttpHistoryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.db_path = Path(cls.tmp.name) / "http.db"
         cls.db_url = f"sqlite:///{cls.db_path}"
         cls.port = cls._free_port()
