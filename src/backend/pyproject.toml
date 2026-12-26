@@ -1,0 +1,27 @@
+[project]
+name = "iot-backend"
+version = "0.1.0"
+description = "数据中心微模块物联网监控系统 - Web 后端（FastAPI + MQTT + WebSocket）"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.5",
+    "uvicorn==0.58.0",
+    "paho-mqtt==2.2.0",
+    "pydantic==2.14.4",
+    "SQLAlchemy==2.1.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    # FastAPI 0.168 / Starlette 新版的 TestClient 依赖 httpx2 而非 httpx
+    "httpx2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

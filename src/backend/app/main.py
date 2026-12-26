@@ -1,0 +1,85 @@
+"""FastAPI 入口。
+
+启动：
+    cd src/backend
+    uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from .config import settings
+from .mqtt_client import MqttBridge
+from .routers import devices, health
+from .ws_hub import WebSocketHub
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    hub = WebSocketHub(batch_interval=1.0)
+    app.state.ws_hub = hub
+
+    def on_snapshot(snapshot) -> None:
+        hub.queue({"device_id": snapshot.device_id, "ts": snapshot.ts,
+                   "quality": snapshot.quality, "online": snapshot.online,
+                   "values": snapshot.values})
+
+    bridge = MqttBridge(settings, on_snapshot)
+    app.state.mqtt_bridge = bridge
+    bridge.start()
+
+    broadcaster = asyncio.create_task(hub.run())
+    try:
+        yield
+    finally:
+        broadcaster.cancel()
+        bridge.stop()
+
+
+app = FastAPI(
+    title="IoT 微模块监控后端",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(settings.cors_origins),
+    allow_credentials=True,
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+app.include_router(health.router, prefix="/api")
+app.include_router(devices.router, prefix="/api")
+
+
+@app.websocket("/ws/telemetry")
+async def telemetry_ws(ws: WebSocket) -> None:
+    hub: WebSocketHub = ws.app.state.ws_hub
+    await hub.register(ws)
+    try:
+        # 首帧下发全量快照，后续只收批量增量，避免前端刷新空洞
+        for snapshot in ws.app.state.mqtt_bridge.snapshots():
+            await ws.send_json({"type": "snapshot", "device_id": snapshot.device_id,
+                                "values": snapshot.values, "online": snapshot.online})
+        while True:
+            await ws.receive_text()  # 仅用于保活/检测断连
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unregister(ws)
+
+
+@app.get("/")
+def index() -> dict:
+    return {"name": "iot-backend", "docs": "/docs", "health": "/api/health"}

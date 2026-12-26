@@ -1,0 +1,49 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 16,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "默认（本地源码，无 TLS）",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/default",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "IOT_DEPS_MODE": "LOCAL",
+        "IOT_COLLECTOR_ENABLE_TLS": "OFF"
+      }
+    },
+    {
+      "name": "msvc",
+      "displayName": "Windows MSVC",
+      "inherits": "default",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/msvc"
+    },
+    {
+      "name": "system-deps",
+      "displayName": "使用系统 / vcpkg 依赖",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/system",
+      "cacheVariables": {
+        "IOT_DEPS_MODE": "SYSTEM"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "default",
+      "configurePreset": "default"
+    },
+    {
+      "name": "msvc",
+      "configurePreset": "msvc",
+      "configuration": "Debug"
+    }
+  ]
+}

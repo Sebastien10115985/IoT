@@ -1,0 +1,20 @@
+# 统一换行：文本文件 LF，Windows 脚本 CRLF，二进制不做转换
+* text=auto eol=lf
+
+*.c    text eol=lf
+*.h    text eol=lf
+*.py   text eol=lf
+*.ts   text eol=lf
+*.vue  text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+*.png  binary
+*.jpg  binary
+*.glb  binary
+*.docx binary

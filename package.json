@@ -1,0 +1,12 @@
+{
+  "name": "iot-micromodule",
+  "version": "0.1.0",
+  "private": true,
+  "description": "数据中心微模块物联网监控系统：C 采集服务 + FastAPI 后端 + Vue 3 前端",
+  "workspaces": [
+    "src/frontend"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  }
+}

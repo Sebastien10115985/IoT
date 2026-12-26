@@ -1,0 +1,58 @@
+# ---- 构建产物 ----
+build/
+out/
+dist/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.exe
+*.exp
+*.pdb
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# ---- Node / 前端 ----
+node_modules/
+*.tsbuildinfo
+.vite/
+
+# ---- 本地配置与密钥（示例文件保留） ----
+.env
+.env.*
+!.env.example
+*.local
+configs/*.json
+!configs/*.example.json
+
+# ---- 工作区数据与文档（不进入开源代码仓库） ----
+.workbuddy/
+*.docx
+~$*
+
+# ---- 第三方源码库（本地已下载，由 cmake/ThirdParty.cmake 定位） ----
+# 如需改为 git submodule 或 vendor 纳入，删除下面五行并相应调整 CMake。
+/libmodbus/
+/paho.mqtt.c/
+/cJSON/
+/mosquitto/
+/openssl/
+
+# ---- 旧实验目录（内嵌 libmodbus 3.1.10，与根目录 v3.2.0 不一致） ----
+/collector/
+
+# ---- IDE ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
