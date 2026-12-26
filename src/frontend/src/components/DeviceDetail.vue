@@ -5,7 +5,7 @@ import { useTelemetryStore } from '../stores/telemetry'
 import { useAlarmStore } from '../stores/alarms'
 import HistoryChart from './HistoryChart.vue'
 
-const props = defineProps<{ deviceId: string }>()
+const props = withDefaults(defineProps<{ deviceId: string; demo?: boolean }>(), { demo: false })
 const telemetry = useTelemetryStore()
 const alarms = useAlarmStore()
 const { devices } = storeToRefs(telemetry)
@@ -59,8 +59,10 @@ async function submitNote(alarmId: string) {
       <span v-if="noteMsg" class="note-msg">{{ noteMsg }}</span>
     </div>
 
-    <h4>历史趋势（真实历史 API）</h4>
-    <HistoryChart v-if="deviceId" :device-id="deviceId" />
+    <template v-if="!demo">
+      <h4>历史趋势（真实历史 API）</h4>
+      <HistoryChart v-if="deviceId" :device-id="deviceId" />
+    </template>
   </div>
 </template>
 

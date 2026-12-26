@@ -282,6 +282,24 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
+### 5.6 官网独立静态模拟 Demo
+
+`src/frontend/demo/` 是面向官网「工业物联网」板块的独立静态演示页，复用 2D/3D 组件与告警列表，但数据完全由本地 `DemoSimulator` 生成：不连接 FastAPI/MQTT/真实设备，不请求 `/api` 或 `/ws`，不使用任何厂商 Logo，也不要求官网跨域访问后端。资源路径使用相对路径（`base: './'`），全部依赖本地打包，无外部 CDN。
+
+构建（生成静态产物 `src/frontend/dist-demo`，仅生成与验证构建产物，不主动发布到官网）：
+
+```bash
+npm run type-check --prefix src/frontend
+npm run build:demo --prefix src/frontend
+```
+
+官网可通过 iframe 嵌入（示例，`loading="lazy"` 并限定高度）：
+
+```html
+<iframe src="/iot-demo/" title="微模块物联网监控演示" loading="lazy"
+        style="width:100%;height:520px;border:0" allowfullscreen></iframe>
+```
+
 ## 6. Windows 构建
 
 虽然目标部署环境是 Linux，CMake 构建仍保留 Windows 兼容性。安装 Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载后，可在开发者命令行执行：
@@ -295,7 +313,7 @@ cmake --build --preset msvc
 
 ## 7. 当前验证状态
 
-- 前端已执行 Vite 构建和 `vue-tsc` 类型检查；阶段 5 新增总览指标卡、告警列表/告警中心、设备详情与真实历史趋势图后，**需在具备 Node.js ≥20.19 的环境重新执行 `npm run type-check --prefix src/frontend` 与 `npm run build --prefix src/frontend` 复验**（本机暂无 Node.js）。
+- 前端已执行 Vite 构建和 `vue-tsc` 类型检查；阶段 5 新增总览指标卡、告警列表/告警中心、设备详情与真实历史趋势图，阶段 6 新增官网静态模拟 Demo 后，**需在具备 Node.js ≥20.19 的环境重新执行 `npm run type-check --prefix src/frontend`、`npm run build --prefix src/frontend` 与 `npm run build:demo --prefix src/frontend` 复验**（本机暂无 Node.js，构建产物尚未生成）。
 - 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
 - 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
 - Modbus TCP 模拟器、后端持久化、告警闭环与配置管理已通过 25 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、配置 CRUD/严格校验/版本导出/重载反馈、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。

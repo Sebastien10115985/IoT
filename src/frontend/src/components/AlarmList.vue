@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { useAlarmStore } from '../stores/alarms'
 import type { AlarmRecord } from '../api/http'
 
+defineProps<{ demo?: boolean }>()
 const emit = defineEmits<{ select: [deviceId: string] }>()
 const store = useAlarmStore()
 const { active } = storeToRefs(store)
@@ -53,10 +54,12 @@ function pick(alarm: AlarmRecord) {
       <div class="message">{{ alarm.message }}</div>
       <div class="row foot">
         <span class="time">{{ timeText(alarm.raised_at) }}</span>
-        <el-button v-if="alarm.state === 'active'" size="small" :loading="busy === alarm.alarm_id"
-                   @click.stop="run('ack', alarm.alarm_id)">确认</el-button>
-        <el-button v-if="alarm.state !== 'cleared'" size="small" text
-                   @click.stop="run('silence', alarm.alarm_id)">静默</el-button>
+        <template v-if="!demo">
+          <el-button v-if="alarm.state === 'active'" size="small" :loading="busy === alarm.alarm_id"
+                     @click.stop="run('ack', alarm.alarm_id)">确认</el-button>
+          <el-button v-if="alarm.state !== 'cleared'" size="small" text
+                     @click.stop="run('silence', alarm.alarm_id)">静默</el-button>
+        </template>
       </div>
     </div>
   </div>
