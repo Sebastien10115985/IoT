@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "note": "Modbus TCP 模拟器配置：默认对应 configs/points.example.json 的两台虚拟设备。地址为 0 基协议地址。",
+  "host": "127.0.0.1",
+  "port": 5020,
+  "control_host": "127.0.0.1",
+  "control_port": 15020,
+  "enable_control": true,
+  "seed": 20261226,
+  "devices": [
+    {
+      "slave_id": 1,
+      "device_id": "MM01-TH-01",
+      "registers": [
+        {
+          "fc": 3,
+          "addr": 0,
+          "type": "int16",
+          "scale": 0.1,
+          "signal": { "kind": "sine", "base": 23.5, "amplitude": 2.5, "period_s": 60, "noise": 0.1 }
+        },
+        {
+          "fc": 3,
+          "addr": 1,
+          "type": "uint16",
+          "scale": 0.1,
+          "signal": { "kind": "ramp", "base": 48.0, "slope": 0.05, "min": 35, "max": 70, "noise": 0.15 }
+        }
+      ]
+    },
+    {
+      "slave_id": 2,
+      "device_id": "MM01-METER-01",
+      "registers": [
+        {
+          "fc": 4,
+          "addr": 16,
+          "count": 2,
+          "type": "float32",
+          "scale": 1,
+          "signal": { "kind": "sine", "base": 220.0, "amplitude": 4.0, "period_s": 30, "noise": 0.3 }
+        },
+        {
+          "fc": 4,
+          "addr": 32,
+          "count": 2,
+          "type": "float32",
+          "scale": 1,
+          "signal": { "kind": "constant", "base": 28.5, "noise": 0.2 }
+        }
+      ]
+    }
+  ],
+  "startup_faults": []
+}

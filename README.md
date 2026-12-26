@@ -211,6 +211,69 @@ npm run dev --prefix src/frontend
 
 开发服务器默认监听 `http://127.0.0.1:5173`，并将 `/api` 和 `/ws` 代理到 `127.0.0.1:8000`。
 
+### 5.5 Modbus TCP 模拟器（无需真实硬件）
+
+模拟器使用 Python 标准库实现 Modbus TCP FC03/FC04 服务（无新增第三方依赖），默认监听 `127.0.0.1:5020`，与 `configs/points.example.json` 的两台虚拟设备对应：`slave_id=1` 温湿度（FC03，地址 0/1）、`slave_id=2` 电表（FC04，float32 地址 16、32）。支持固定值、渐变值（ramp）、正弦波（sine）、噪声（noise）信号源。
+
+配置文件：`configs/simulator.example.json`（复制为 `configs/simulator.json` 后按需要修改；普通 `configs/*.json` 已被 Git 忽略）。
+
+启动（在仓库根目录执行）：
+
+```bash
+# Linux
+PYTHONPATH=src python3 -m simulator --config configs/simulator.example.json
+
+# Windows（使用项目虚拟环境）
+set PYTHONPATH=src && .venv\Scripts\python.exe -m simulator --config configs/simulator.example.json
+```
+
+此时采集器仍走真实 FC03/04 链路，无需改动采集器代码。遥测 Topic 前缀按 `docs/message-contract.md` 统一为 `dc/site01/mm01`，后端启动时也需设置相同前缀：
+
+```bash
+export IOT_MQTT_TOPIC_PREFIX=dc/site01/mm01
+./build/linux/src/collector/iot-collector \
+  --config configs/points.example.json \
+  --broker tcp://127.0.0.1:1883 \
+  --prefix dc/site01/mm01
+```
+
+故障注入（运行时通过本地 HTTP 控制接口，默认 `127.0.0.1:15020`，仅限本机 Demo）：
+
+```bash
+# 查看模拟器状态与当前故障
+curl http://127.0.0.1:15020/status
+
+# 断线（采集器读取失败 → quality=bad / 离线）
+curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
+  -d '{"slave_id":1,"fault":"disconnect","enabled":true}'
+
+# 响应超时（delay_ms 大于采集器 timeout_ms）
+curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
+  -d '{"slave_id":1,"fault":"timeout","enabled":true,"delay_ms":3000}'
+
+# 非法地址异常（Modbus 异常码 0x02）
+curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
+  -d '{"slave_id":1,"fault":"illegal_address","enabled":true}'
+
+# 异常值（越限/坏值，用于驱动告警）
+curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
+  -d '{"slave_id":1,"fault":"invalid_value","enabled":true,"fc":3,"addr":0,"value":32767}'
+
+# 清除单个故障或全部故障
+curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
+  -d '{"slave_id":1,"fault":"timeout","enabled":false}'
+curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
+  -d '{"clear":true}'
+```
+
+启动时也可在模拟器配置中设置 `startup_faults` 数组自动注入故障；`--no-control` 可关闭控制接口。
+
+模拟器自动化测试（仅标准库 unittest）：
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
 ## 6. Windows 构建
 
 虽然目标部署环境是 Linux，CMake 构建仍保留 Windows 兼容性。安装 Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载后，可在开发者命令行执行：
@@ -224,9 +287,10 @@ cmake --build --preset msvc
 
 ## 7. 当前验证状态
 
-- 前端已执行 Vite 构建和 `vue-tsc` 类型检查。
+- 前端已执行 Vite 构建和 `vue-tsc` 类型检查（需在具备 Node.js ≥20.19 的环境复验）。
 - 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
 - 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
+- Modbus TCP 模拟器已通过 10 项协议与故障注入单元测试（FC03/04、字序换算、非法地址、断线、超时、异常值、控制接口）；全链路联调仍待 Linux 环境完成。
 - 当前阶段不包含生产部署、数据库持久化和完整安全加固。
 - 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 
