@@ -13,10 +13,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "构建类型" FORCE)
 endif()
 
-# 第三方依赖来源：LOCAL = 使用根目录下已下载的源码（默认）；SYSTEM = 系统/vcpkg 已安装库
+# 第三方依赖来源：LOCAL = 采集器目录内 vendor 源码（默认）；SYSTEM = 系统/vcpkg 已安装库
 set(IOT_DEPS_MODE "LOCAL" CACHE STRING "第三方依赖来源：LOCAL / SYSTEM")
-set(IOT_THIRD_PARTY_ROOT "${CMAKE_SOURCE_DIR}" CACHE PATH
-    "第三方源码所在根目录（libmodbus / paho.mqtt.c / cJSON / mosquitto / openssl）")
 
 option(IOT_COLLECTOR_ENABLE_TLS "启用 MQTT over TLS（需要 OpenSSL 开发包）" OFF)
 option(IOT_COLLECTOR_BUILD_TESTS "构建采集服务单元测试" OFF)

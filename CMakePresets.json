@@ -8,7 +8,7 @@
   "configurePresets": [
     {
       "name": "default",
-      "displayName": "默认（本地源码，无 TLS）",
+      "displayName": "默认（采集器内置源码，无 TLS）",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/default",
       "cacheVariables": {

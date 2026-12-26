@@ -40,16 +40,14 @@ configs/*.json
 *.docx
 ~$*
 
-# ---- 第三方源码库（本地已下载，由 cmake/ThirdParty.cmake 定位） ----
-# 如需改为 git submodule 或 vendor 纳入，删除下面五行并相应调整 CMake。
+# ---- 根目录第三方参考副本（不参与构建，也不进入开源代码仓库） ----
+# 采集器实际使用 src/collector/src/modbus 与 src/collector/third_party。
+/依赖库和资料/
 /libmodbus/
 /paho.mqtt.c/
 /cJSON/
 /mosquitto/
 /openssl/
-
-# ---- 旧实验目录（内嵌 libmodbus 3.1.10，与根目录 v3.2.0 不一致） ----
-/collector/
 
 # ---- IDE ----
 .vscode/

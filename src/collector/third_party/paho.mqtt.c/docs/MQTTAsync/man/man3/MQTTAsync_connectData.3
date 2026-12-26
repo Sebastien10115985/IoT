@@ -1,0 +1,50 @@
+.TH "MQTTAsync_connectData" 3 "Sun Dec 13 2026 20:48:47" "Paho Asynchronous MQTT C Client Library" \" -*- nroff -*-
+.ad l
+.nh
+.SH NAME
+MQTTAsync_connectData
+.SH SYNOPSIS
+.br
+.PP
+.PP
+\fR#include <MQTTAsync\&.h>\fP
+.SS "Data Structures"
+
+.in +1c
+.ti -1c
+.RI "struct \fB[struct]\&.binarypwd\fP"
+.br
+.in -1c
+.SS "Data Fields"
+
+.in +1c
+.ti -1c
+.RI "char \fBstruct_id\fP [4]"
+.br
+.ti -1c
+.RI "int \fBstruct_version\fP"
+.br
+.ti -1c
+.RI "const char * \fBusername\fP"
+.br
+.ti -1c
+.RI "\fBstruct \fP \fBbinarypwd\fP"
+.br
+.in -1c
+.SH "Detailed Description"
+.PP 
+The connect options that can be updated before an automatic reconnect\&. 
+.SH "Field Documentation"
+.PP 
+.SS "char struct_id[4]"
+The eyecatcher for this structure\&. Will be MQCD\&. 
+.SS "int struct_version"
+The version number of this structure\&. Will be 0 
+.SS "const char* username"
+MQTT servers that support the MQTT v3\&.1 protocol provide authentication and authorisation by user name and password\&. This is the user name parameter\&. Set data to NULL to remove\&. To change, allocate new storage with ::MQTTAsync_allocate - this will then be free later by the library\&. 
+.SS "struct \fBMQTTAsync_connectData::[struct]\&.binarypwd\fP binarypwd"
+
+
+.SH "Author"
+.PP 
+Generated automatically by Doxygen for Paho Asynchronous MQTT C Client Library from the source code\&.

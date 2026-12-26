@@ -1,0 +1,60 @@
+.TH "MQTTAsync_successData5" 3 "Sun Dec 13 2026 20:48:47" "Paho Asynchronous MQTT C Client Library" \" -*- nroff -*-
+.ad l
+.nh
+.SH NAME
+MQTTAsync_successData5
+.SH SYNOPSIS
+.br
+.PP
+.PP
+\fR#include <MQTTAsync\&.h>\fP
+.SS "Data Structures"
+
+.in +1c
+.ti -1c
+.RI "union \fB[union]\&.alt\fP"
+.br
+.in -1c
+.SS "Data Fields"
+
+.in +1c
+.ti -1c
+.RI "char \fBstruct_id\fP [4]"
+.br
+.ti -1c
+.RI "int \fBstruct_version\fP"
+.br
+.ti -1c
+.RI "\fBMQTTAsync_token\fP \fBtoken\fP"
+.br
+.ti -1c
+.RI "enum \fBMQTTReasonCodes\fP \fBreasonCode\fP"
+.br
+.ti -1c
+.RI "\fBMQTTProperties\fP \fBproperties\fP"
+.br
+.ti -1c
+.RI "\fBunion \fP \fBalt\fP"
+.br
+.in -1c
+.SH "Detailed Description"
+.PP 
+The data returned on completion of a successful API call in the response callback onSuccess\&. 
+.SH "Field Documentation"
+.PP 
+.SS "char struct_id[4]"
+The eyecatcher for this structure\&. Will be MQSD\&. 
+.SS "int struct_version"
+The version number of this structure\&. Will be 0 
+.SS "\fBMQTTAsync_token\fP token"
+A token identifying the successful request\&. Can be used to refer to the request later\&. 
+.SS "enum \fBMQTTReasonCodes\fP reasonCode"
+MQTT V5 reason code returned 
+.SS "\fBMQTTProperties\fP properties"
+MQTT V5 properties returned, if any 
+.SS "union \fBMQTTAsync_successData5::[union]\&.alt\fP alt"
+
+
+.SH "Author"
+.PP 
+Generated automatically by Doxygen for Paho Asynchronous MQTT C Client Library from the source code\&.
