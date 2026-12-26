@@ -295,7 +295,7 @@ cmake --build --preset msvc
 
 ## 7. 当前验证状态
 
-- 前端已执行 Vite 构建和 `vue-tsc` 类型检查（需在具备 Node.js ≥20.19 的环境复验）。
+- 前端已执行 Vite 构建和 `vue-tsc` 类型检查；阶段 5 新增总览指标卡、告警列表/告警中心、设备详情与真实历史趋势图后，**需在具备 Node.js ≥20.19 的环境重新执行 `npm run type-check --prefix src/frontend` 与 `npm run build --prefix src/frontend` 复验**（本机暂无 Node.js）。
 - 后端已通过 HTTP 测试客户端检查 `/`、`/api/health` 和 `/api/devices`。
 - 采集器已完成 Linux/Windows 构建配置适配；在目标 Linux 发行版上仍应执行第 4 节命令进行实机编译验证，当前尚未完成 Linux 实机编译与整条链路联调。
 - Modbus TCP 模拟器、后端持久化、告警闭环与配置管理已通过 25 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、配置 CRUD/严格校验/版本导出/重载反馈、HTTP 接口）；采集器改动与全链路联调仍待 Linux 环境编译验证。

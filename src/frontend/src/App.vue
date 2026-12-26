@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import { useTelemetryStore } from './stores/telemetry'
+import { useAlarmStore } from './stores/alarms'
 import { TelemetrySocket } from './api/ws'
 
-const store = useTelemetryStore()
+const telemetry = useTelemetryStore()
+const alarms = useAlarmStore()
+const { connected } = storeToRefs(telemetry)
+const { active } = storeToRefs(alarms)
+
 const socket = new TelemetrySocket(
-  (msg) => store.applyMessage(msg),
-  (connected) => store.setConnected(connected)
+  (msg) => {
+    telemetry.applyMessage(msg)
+    alarms.applyMessage(msg)
+  },
+  (state) => telemetry.setConnected(state)
 )
 
 onMounted(() => socket.connect())
@@ -21,9 +30,13 @@ onUnmounted(() => socket.close())
       <nav class="nav">
         <RouterLink to="/dashboard">3D 视图</RouterLink>
         <RouterLink to="/flat">2D 视图</RouterLink>
+        <RouterLink to="/alarms">告警中心</RouterLink>
       </nav>
-      <el-tag :type="store.connected ? 'success' : 'danger'" size="small">
-        {{ store.connected ? '实时通道已连接' : '实时通道断开' }}
+      <el-badge v-if="active.length" :value="active.length" class="badge">
+        <el-tag type="danger" size="small">活动告警</el-tag>
+      </el-badge>
+      <el-tag :type="connected ? 'success' : 'danger'" size="small">
+        {{ connected ? '实时通道已连接' : '实时通道断开' }}
       </el-tag>
     </el-header>
     <el-main class="main">
@@ -40,4 +53,5 @@ onUnmounted(() => socket.close())
 .nav a { color: #606266; text-decoration: none; }
 .nav a.router-link-active { color: #175fa8; }
 .main { padding: 0; }
+.badge { margin-right: 8px; }
 </style>

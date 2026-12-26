@@ -1,56 +1,68 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ModelManager } from '../three/ModelManager'
 import { useTelemetryStore } from '../stores/telemetry'
+import { useAlarmStore } from '../stores/alarms'
+import MetricCards from '../components/MetricCards.vue'
+import AlarmList from '../components/AlarmList.vue'
+import DeviceDetail from '../components/DeviceDetail.vue'
 
 const canvasHost = ref<HTMLElement>()
-const store = useTelemetryStore()
-const { devices } = storeToRefs(store)
+const telemetry = useTelemetryStore()
+const alarms = useAlarmStore()
+const { deviceIds } = storeToRefs(telemetry)
+const { activeDeviceIds } = storeToRefs(alarms)
 const selectedId = ref<string>('')
 
 let model: ModelManager | null = null
 
+const specs = computed(() => deviceIds.value.map((deviceId, index) => ({
+  deviceId,
+  index,
+  row: index % 2 === 1 ? 1 : 0
+})))
+
+function syncAlarms() {
+  if (!model) return
+  const active = new Set(activeDeviceIds.value)
+  for (const id of deviceIds.value) model.setAlarm(id, active.has(id))
+}
+
 onMounted(() => {
   if (!canvasHost.value) return
   model = new ModelManager(canvasHost.value, (id) => { selectedId.value = id })
-  // 机柜清单后续由后端设备模型驱动；骨架阶段按已知设备渲染
-  model.buildModule(Object.keys(devices.value).map((deviceId, index) => ({ deviceId, index })))
+  model.buildModule(specs.value)
+  syncAlarms()
 })
 
-// 新设备上线时补建机柜
-watch(() => Object.keys(devices.value).length, () => {
-  model?.buildModule(Object.keys(devices.value).map((deviceId, index) => ({ deviceId, index })))
+// 仅当设备集合变化才重建场景；遥测与告警更新只改材质与发光条
+watch(deviceIds, (ids) => {
+  model?.buildModule(specs.value)
+  syncAlarms()
+  if (selectedId.value && !ids.includes(selectedId.value)) selectedId.value = ids[0] ?? ''
 })
+watch(activeDeviceIds, () => syncAlarms())
 
 onBeforeUnmount(() => model?.dispose())
 </script>
 
 <template>
   <div class="dashboard">
-    <div ref="canvasHost" class="canvas" />
-    <aside class="panel">
-      <h3>实时参数</h3>
-      <el-empty v-if="!selectedId" description="点击机柜查看测点" />
-      <template v-else>
-        <p class="device-id">{{ selectedId }}</p>
-        <el-descriptions :column="1" border size="small">
-          <el-descriptions-item
-            v-for="(value, key) in devices[selectedId]?.values"
-            :key="key"
-            :label="String(key)"
-          >
-            {{ value.toFixed(2) }}
-          </el-descriptions-item>
-        </el-descriptions>
-      </template>
-    </aside>
+    <MetricCards />
+    <div class="body">
+      <div ref="canvasHost" class="canvas" />
+      <aside class="panel">
+        <AlarmList @select="selectedId = $event" />
+        <DeviceDetail :device-id="selectedId" />
+      </aside>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.dashboard { display: flex; height: calc(100vh - 60px); }
-.canvas { flex: 1; min-width: 0; }
-.panel { width: 300px; padding: 16px; border-left: 1px solid #e4e7ed; overflow: auto; }
-.device-id { font-family: monospace; color: #175fa8; }
+.dashboard { padding: 12px; }
+.body { display: flex; height: calc(100vh - 180px); min-height: 420px; }
+.canvas { flex: 1; min-width: 0; border: 1px solid #e4e7ed; border-radius: 6px; }
+.panel { width: 360px; padding: 0 0 0 12px; border-left: 1px solid #e4e7ed; overflow: auto; }
 </style>
