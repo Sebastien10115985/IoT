@@ -300,6 +300,27 @@ npm run build:demo --prefix src/frontend
         style="width:100%;height:520px;border:0" allowfullscreen></iframe>
 ```
 
+### 5.7 本地一键启动（模拟数据全链路，Linux）
+
+前置条件：已按第 4.2 节编译出 `build/linux/src/collector/iot-collector`、创建 `.venv` 并安装 `requirements.txt`、按第 5.4 节构建出 `src/frontend/dist`（可选 `dist-demo`）、系统已安装 `mosquitto`。
+
+```bash
+bash deploy/start.sh    # 启动模拟器 → 采集器 → Mosquitto → 后端与前端
+bash deploy/stop.sh     # 停止上述全部组件
+```
+
+脚本全部监听 `127.0.0.1`，默认端口：Mosquitto `1883`、Modbus TCP 模拟器 `5020`、故障控制 `15020`、后端与前端 `8010`。后端在检测到前端构建产物时设置 `IOT_FRONTEND_DIST` / `IOT_DEMO_DIST` 同源托管静态页面，因此 `/api` 与 `/ws` 无需额外代理，也不会改动本机已有 nginx 或占用 80/443/8000 端口。访问入口：
+
+| 地址 | 说明 |
+| --- | --- |
+| `http://127.0.0.1:8010/` | Vue 3 监控前端（连接真实后端遥测与告警） |
+| `http://127.0.0.1:8010/demo/` | 官网独立静态模拟 Demo（若已构建 `dist-demo`） |
+| `http://127.0.0.1:8010/api/health` | 后端健康检查 |
+| `http://127.0.0.1:8010/api/devices` | 设备实时快照 |
+| `http://127.0.0.1:15020/status` | 模拟器状态与故障注入接口 |
+
+可用环境变量覆盖端口、前缀、点表与数据库：`IOT_MQTT_PORT`、`IOT_MODBUS_PORT`、`IOT_SIM_CONTROL_PORT`、`IOT_HTTP_PORT`、`IOT_MQTT_TOPIC_PREFIX`、`IOT_POINTS_CONFIG`、`IOT_SIMULATOR_CONFIG`、`IOT_DATABASE_URL`。运行日志与 pid 位于 `deploy/logs/`、`deploy/run/`，SQLite 数据位于 `deploy/iot.db`（均被 Git 忽略）。此方式仅供本机联调，不含生产部署、鉴权与公网暴露。
+
 ## 6. Windows 构建
 
 虽然目标部署环境是 Linux，CMake 构建仍保留 Windows 兼容性。安装 Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载后，可在开发者命令行执行：
@@ -318,7 +339,8 @@ cmake --build --preset msvc
 - 采集器已在 CentOS Stream 9（GCC 11.5 / CMake 3.31.8 / Ninja 1.10.2）按第 4.2 节命令完成 Linux 实机编译，生成 `build/linux/src/collector/iot-collector`。
 - Modbus TCP 模拟器、后端持久化、告警闭环与配置管理已通过 25 项自动化测试（FC03/04、字序换算、故障注入、控制接口、`(device_id, seq)` 幂等与乱序、SQLite 重启持久化、历史查询与降采样、LWT 离线扩散、告警去抖/恢复/抑制/确认/静默/备注/重启保留、配置 CRUD/严格校验/版本导出/重载反馈、HTTP 接口）。
 - 已完成端到端联调：模拟器 → 采集器（真实 FC03/04）→ Mosquitto → 后端 → 历史落盘与告警；注入 `invalid_value` 故障后后端产生 `MM01-TH-01:temperature:high` 告警。
-- 当前阶段不包含生产部署、数据库持久化和完整安全加固（对应阶段 7）。
+- `deploy/start.sh` / `deploy/stop.sh` 已在 CentOS Stream 9 上验证：后台前端 `/`、静态演示 `/demo/`、静态资源、`/api/health`、`/api/devices`、`/api/history`、`/api/alarms`、`/docs` 与故障注入均正常，停止后立即重启无端口冲突。
+- 当前阶段不包含生产部署、公网发布、鉴权与完整安全加固（对应阶段 7）。
 - 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 
 ## 8. 许可证

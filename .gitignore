@@ -41,6 +41,11 @@ configs/*.json
 *.docx
 ~$*
 
+# ---- 本地 Demo 运行数据（deploy/start.sh 生成） ----
+deploy/logs/
+deploy/run/
+deploy/*.db
+
 # ---- 根目录第三方参考副本（不参与构建，也不进入开源代码仓库） ----
 # 采集器实际使用 src/collector/src/modbus 与 src/collector/third_party。
 /依赖库和资料/

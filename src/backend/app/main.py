@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .alarm_engine import AlarmEngine
 from .config import settings
@@ -112,6 +115,17 @@ async def telemetry_ws(ws: WebSocket) -> None:
         hub.unregister(ws)
 
 
-@app.get("/")
-def index() -> dict:
-    return {"name": "iot-backend", "docs": "/docs", "health": "/api/health"}
+# 可选托管前端构建产物：本地 Demo 一键启动时由 deploy/start.sh 设置
+# IOT_FRONTEND_DIST / IOT_DEMO_DIST，使同源访问 /api 与 /ws，无需改动 nginx。
+# 未设置时保留纯 JSON 根路径，生产环境仍由外部静态服务器/反向代理托管前端。
+_demo_dist = os.getenv("IOT_DEMO_DIST", "").strip()
+if _demo_dist and Path(_demo_dist, "index.html").is_file():
+    app.mount("/demo", StaticFiles(directory=_demo_dist, html=True), name="demo")
+
+_frontend_dist = os.getenv("IOT_FRONTEND_DIST", "").strip()
+if _frontend_dist and Path(_frontend_dist, "index.html").is_file():
+    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")
+else:
+    @app.get("/")
+    def index() -> dict:
+        return {"name": "iot-backend", "docs": "/docs", "health": "/api/health"}
