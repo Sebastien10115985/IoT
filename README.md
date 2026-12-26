@@ -341,6 +341,7 @@ cmake --build --preset msvc
 - 已完成端到端联调：模拟器 → 采集器（真实 FC03/04）→ Mosquitto → 后端 → 历史落盘与告警；注入 `invalid_value` 故障后后端产生 `MM01-TH-01:temperature:high` 告警。
 - `deploy/start.sh` / `deploy/stop.sh` 已在 CentOS Stream 9 上验证：后台前端 `/`、静态演示 `/demo/`、静态资源、`/api/health`、`/api/devices`、`/api/history`、`/api/alarms`、`/docs` 与故障注入均正常，停止后立即重启无端口冲突。
 - 当前阶段不包含生产部署、公网发布、鉴权与完整安全加固（对应阶段 7）。
+- 部署与运行说明（环境依赖、构建、一键启动、分步启动、模拟设备/参数集与故障注入、实机验证与生产部署要点）见 `docs/deployment.md`。
 - 阶段 0 的环境核查、已验证结果、未验证项与基线问题记录见 `docs/phase0-baseline.md`；消息契约、数据库模型与告警状态机草案见 `docs/message-contract.md`、`docs/database-model.md`、`docs/alarm-state-machine.md`。
 
 ## 8. 许可证
