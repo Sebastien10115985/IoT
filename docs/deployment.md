@@ -178,15 +178,22 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 - 自动化测试：`.venv/bin/python -m unittest discover -s tests -v` → `Ran 25 tests ... OK`。
 - 前端：`npm run type-check --prefix src/frontend`、`npm run build --prefix src/frontend`、`npm run build:demo --prefix src/frontend` 均通过。
 
-## 7. 公网/生产部署说明（未授权、未执行）
+## 7. 子域名部署（iot.yunchengsoft.cn）
 
-当前服务器端口占用情况：宝塔 nginx 已监听 `0.0.0.0:80/443/8443/888`，`127.0.0.1:8000` 由既有 `resource_alert` 服务占用。因此本机 Demo 统一使用 `8010`，不改动已有 nginx 配置与其他服务，也不对外发布。
+已在宝塔 nginx 上按 `resource.yunchengsoft.cn` 的模式配置子域名站点，`iot-collector`、模拟器、Mosquitto 与后端均只监听 `127.0.0.1`，**不需要新增云安全组规则**：公网只经 nginx 已放行的 `80/443` 进入，再由 nginx 在本机回环反代到 `127.0.0.1:8010`。
 
-后续若获授权进行公网/生产部署，建议：
+站点配置文件（服务器本地，不入库）：
 
-1. 后端绑定回环地址（如 `127.0.0.1:8010`），由 nginx 托管 `src/frontend/dist`，并将 `/api`、`/ws` 反向代理到后端（`/ws` 需配置 `proxy_http_version 1.1`、`Upgrade`、`Connection`）。
-2. 官网独立静态演示页 `dist-demo` 通过 iframe 嵌入（示例见 README 第 5.6 节），不连接后端、不要求跨域。
-3. 启用 Mosquitto 认证与 ACL（见 `configs/mosquitto.example.conf`）、配置 `IOT_CORS_ORIGINS`、替换 SQLite 为持久数据库、补充鉴权与 TLS，并纳入阶段 7 的安全加固与备份方案。
+- `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：`root` 指向 `/kwg/iot/src/frontend/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `dist-demo`，并拒绝敏感文件/目录访问。
+- `/www/server/panel/vhost/nginx/well-known/iot.yunchengsoft.cn.conf`：证书申请 HTTP-01 校验占位。
+
+前端使用相对路径 `/api` 与 `window.location.host`，因此**前端代码无需改动**；后端 `IOT_CORS_ORIGINS` 可设为 `https://iot.yunchengsoft.cn`（同源反代下不强制）。
+
+**DNS 与 SSL 证书**（由域名/证书管理员完成）：添加 A 记录 `iot.yunchengsoft.cn → 114.132.52.83`，并将证书放到 `/www/server/panel/vhost/cert/iot.yunchengsoft.cn/fullchain.pem` 与 `privkey.pem`。证书就绪后取消站点配置中 `#SSL-START` 与 `#SSL-END` 之间 `listen 443 ssl;` / `ssl_certificate` 等行的注释并 `nginx -t && nginx -s reload` 即可启用 HTTPS（含 HTTP/2、HTTP/3、HSTS）。
+
+依赖说明：后端 uvicorn 需 `websockets`（已固定 `websockets==15.0.1` 于 `requirements.txt` 与 `src/backend/pyproject.toml`）才能处理 `/ws/telemetry` 升级请求，否则握手返回 404。
+
+安全提醒：当前 IoT 后端无鉴权，`/api/config`（设备/点表增删改与热加载）及 `/api/alarms` 写接口在公网可达；若需保护，可在 nginx 为 `/api/config` 等管理路径增加 HTTP Basic 认证（参考 `resource.yunchengsoft.cn` 的 `extension/.../resource_alert_auth.conf`），或仅在内网开放管理接口。Mosquitto 认证与 ACL、持久数据库、阶段 7 安全加固仍待后续处理。
 
 ## 8. 已知问题
 
