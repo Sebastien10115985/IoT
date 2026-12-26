@@ -13,6 +13,8 @@ extern "C" {
 
 #define IOT_MAX_SAMPLE_VALUES IOT_MAX_POINTS_PER_DEVICE
 
+typedef struct iot_poller iot_poller_t;
+
 /* 采样质量：good=正常 / bad=本次读取失败 / stale=连续失败后保持旧值 */
 typedef enum {
     IOT_QUALITY_GOOD = 0,
