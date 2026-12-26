@@ -184,12 +184,14 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 
 站点配置文件（服务器本地，不入库）：
 
-- `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：`root` 指向 `/kwg/iot/src/frontend/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `dist-demo`，并拒绝敏感文件/目录访问。
-- `/www/server/panel/vhost/nginx/well-known/iot.yunchengsoft.cn.conf`：证书申请 HTTP-01 校验占位。
+- `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：80 端口仅保留 `.well-known` 校验、其余 301 跳转 HTTPS；443 端口 `root` 指向 `/kwg/iot/src/frontend/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `dist-demo`，并拒绝敏感文件/目录访问；启用 HTTP/2、HTTP/3、HSTS。
+- `/www/server/panel/vhost/nginx/well-known/iot.yunchengsoft.cn.conf`：证书续期 HTTP-01 校验占位。
 
 前端使用相对路径 `/api` 与 `window.location.host`，因此**前端代码无需改动**；后端 `IOT_CORS_ORIGINS` 可设为 `https://iot.yunchengsoft.cn`（同源反代下不强制）。
 
-**DNS 与 SSL 证书**（由域名/证书管理员完成）：添加 A 记录 `iot.yunchengsoft.cn → 114.132.52.83`，并将证书放到 `/www/server/panel/vhost/cert/iot.yunchengsoft.cn/fullchain.pem` 与 `privkey.pem`。证书就绪后取消站点配置中 `#SSL-START` 与 `#SSL-END` 之间 `listen 443 ssl;` / `ssl_certificate` 等行的注释并 `nginx -t && nginx -s reload` 即可启用 HTTPS（含 HTTP/2、HTTP/3、HSTS）。
+**DNS 与 SSL 证书**：DNS A 记录 `iot.yunchengsoft.cn → 114.132.52.83` 与通配符证书 `*.yunchengsoft.cn`（Let's Encrypt，DNS 验证，已部署于 `resource.yunchengsoft.cn`）均已由域名/证书管理员配置完成，覆盖 `iot.yunchengsoft.cn`，无需新申请证书。`/www/server/panel/vhost/cert/iot.yunchengsoft.cn/` 下的 `fullchain.pem`、`privkey.pem` 以软链指向 `resource.yunchengsoft.cn` 证书目录，通配符证书续期时自动同步。
+
+已验证：`http://iot.yunchengsoft.cn` 301 跳转 HTTPS，HTTPS 下前端、`/api/health`、`/api/devices`、`/demo/`、静态资源均 200，`/ws/telemetry` WSS 握手返回 101 并收到首帧 `snapshot`。
 
 依赖说明：后端 uvicorn 需 `websockets`（已固定 `websockets==15.0.1` 于 `requirements.txt` 与 `src/backend/pyproject.toml`）才能处理 `/ws/telemetry` 升级请求，否则握手返回 404。
 
