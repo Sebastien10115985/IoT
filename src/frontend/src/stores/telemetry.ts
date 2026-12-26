@@ -1,5 +1,23 @@
 import { defineStore } from 'pinia'
 
+export interface PointMeta {
+  label: string
+  unit: string
+  decimals: number
+}
+
+/** 测点展示元数据：指标卡、3D 数字牌、详情列表共用中文名与单位。 */
+export const POINT_META: Record<string, PointMeta> = {
+  temperature: { label: '温度', unit: '°C', decimals: 1 },
+  humidity: { label: '湿度', unit: '%RH', decimals: 1 },
+  voltage_a: { label: '电压', unit: 'V', decimals: 1 },
+  power_total: { label: '功率', unit: 'kW', decimals: 2 }
+}
+
+export function pointMeta(key: string): PointMeta {
+  return POINT_META[key] ?? { label: key, unit: '', decimals: 2 }
+}
+
 export type Quality = 'good' | 'bad' | 'stale'
 
 export interface DeviceState {

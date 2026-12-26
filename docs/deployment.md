@@ -189,6 +189,8 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 
 前端使用相对路径 `/api` 与 `window.location.host`，因此**前端代码无需改动**；后端 `IOT_CORS_ORIGINS` 可设为 `https://iot.yunchengsoft.cn`（同源反代下不强制）。
 
+前端展示覆盖两台模拟设备的全部测点：`MetricCards.vue` 顶部汇总平均温度、平均湿度、平均电压与总功率；3D 视图 `ModelManager.ts` 在每台机柜上方悬浮数字看板（温湿度一组、电表一组，随遥测实时重绘 CanvasTexture），`DashboardView.vue` 另附两组数值读数栏；测点中文名与单位统一由 `stores/telemetry.ts` 的 `POINT_META` 维护。官网静态演示 `dist-demo` 复用同一套指标卡与 3D 看板。
+
 **DNS 与 SSL 证书**：DNS A 记录 `iot.yunchengsoft.cn → 114.132.52.83` 与通配符证书 `*.yunchengsoft.cn`（Let's Encrypt，DNS 验证，已部署于 `resource.yunchengsoft.cn`）均已由域名/证书管理员配置完成，覆盖 `iot.yunchengsoft.cn`，无需新申请证书。`/www/server/panel/vhost/cert/iot.yunchengsoft.cn/` 下的 `fullchain.pem`、`privkey.pem` 以软链指向 `resource.yunchengsoft.cn` 证书目录，通配符证书续期时自动同步。
 
 已验证：`http://iot.yunchengsoft.cn` 301 跳转 HTTPS，HTTPS 下前端、`/api/health`、`/api/devices`、`/demo/`、静态资源均 200，`/ws/telemetry` WSS 握手返回 101 并收到首帧 `snapshot`。

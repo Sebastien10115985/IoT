@@ -33,12 +33,20 @@ function syncAlarms() {
   for (const id of deviceIds.value) model.setAlarm(id, alarmSet.value.has(id))
 }
 
+function syncValues() {
+  if (!model) return
+  for (const device of deviceList.value) {
+    model.setValues(device.deviceId, device.values, device.online, device.quality)
+  }
+}
+
 function init3d() {
   if (!canvasHost.value) return
   model?.dispose()
   model = new ModelManager(canvasHost.value, (id) => { selectedId.value = id })
   model.buildModule(specs.value)
   syncAlarms()
+  syncValues()
 }
 
 watch(mode, async (value) => {
@@ -53,6 +61,7 @@ watch(mode, async (value) => {
 })
 watch(deviceIds, () => { if (mode.value === '3d') init3d() })
 watch(activeDeviceIds, () => syncAlarms())
+watch(deviceList, () => syncValues(), { deep: true })
 
 onMounted(() => {
   telemetry.setConnected(true)

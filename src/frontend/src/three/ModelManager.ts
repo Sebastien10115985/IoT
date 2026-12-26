@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { pointMeta, type Quality } from '../stores/telemetry'
 
 export interface CabinetSpec {
   deviceId: string
@@ -19,6 +20,7 @@ export class ModelManager {
   private renderer: THREE.WebGLRenderer
   private controls: OrbitControls
   private cabinets = new Map<string, THREE.Group>()
+  private valueLabels = new Map<string, { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }>()
   private moduleGroup = new THREE.Group()
   private raycaster = new THREE.Raycaster()
   private frameId = 0
@@ -96,6 +98,12 @@ export class ModelManager {
       strip.name = 'alarm-strip'
       group.add(strip)
 
+      // 机柜正面上方的数字看板：显示该设备的实测数值（温湿度 / 电表两组）
+      const { sprite, canvas, texture } = this.createValueLabel(spec.deviceId)
+      sprite.position.set(0, 2.95, row === 0 ? 0.3 : -0.3)
+      group.add(sprite)
+      this.valueLabels.set(spec.deviceId, { canvas, texture })
+
       this.cabinets.set(spec.deviceId, group)
       this.moduleGroup.add(group)
     })
@@ -150,6 +158,76 @@ export class ModelManager {
     material.emissiveIntensity = active ? 0.9 : 0
   }
 
+  /** 更新机柜数字看板：只重绘 CanvasTexture，不重建场景。 */
+  setValues(deviceId: string, values: Record<string, number>, online: boolean, quality: Quality): void {
+    const label = this.valueLabels.get(deviceId)
+    if (!label) return
+    const stale = !online || quality !== 'good'
+    this.drawValueLabel(label.canvas, deviceId, values, stale)
+    label.texture.needsUpdate = true
+  }
+
+  private createValueLabel(deviceId: string): {
+    sprite: THREE.Sprite
+    canvas: HTMLCanvasElement
+    texture: THREE.CanvasTexture
+  } {
+    const canvas = document.createElement('canvas')
+    canvas.width = 360
+    canvas.height = 180
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false })
+    )
+    sprite.scale.set(1.45, 0.725, 1)
+    sprite.userData.deviceId = deviceId
+    sprite.renderOrder = 10
+    this.drawValueLabel(canvas, deviceId, {}, true)
+    return { sprite, canvas, texture }
+  }
+
+  private drawValueLabel(
+    canvas: HTMLCanvasElement,
+    deviceId: string,
+    values: Record<string, number>,
+    stale: boolean
+  ): void {
+    const ctx = canvas.getContext('2d')!
+    const w = canvas.width
+    const h = canvas.height
+    ctx.clearRect(0, 0, w, h)
+    // 圆角半透明底板
+    ctx.fillStyle = stale ? 'rgba(96, 98, 102, 0.90)' : 'rgba(24, 38, 56, 0.92)'
+    ctx.strokeStyle = stale ? '#c0c4cc' : '#409eff'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.roundRect(4, 4, w - 8, h - 8, 14)
+    ctx.fill()
+    ctx.stroke()
+    // 设备名
+    ctx.fillStyle = '#e8f2ff'
+    ctx.font = 'bold 26px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(deviceId, w / 2, 38)
+    // 测点数值：每行一组（温度/湿度 或 电压/功率）
+    const entries = Object.entries(values).slice(0, 2)
+    ctx.font = 'bold 34px sans-serif'
+    if (!entries.length) {
+      ctx.fillStyle = '#dcdfe6'
+      ctx.fillText(stale ? '等待数据 / 离线' : '--', w / 2, 116)
+      return
+    }
+    const lineHeight = 54
+    const startY = 66 + lineHeight / 2
+    entries.forEach(([key, value], i) => {
+      const meta = pointMeta(key)
+      const text = `${meta.label} ${value.toFixed(meta.decimals)}${meta.unit}`
+      ctx.fillStyle = stale ? '#f5f7fa' : '#7cf5c8'
+      ctx.fillText(text, w / 2, startY + i * lineHeight)
+    })
+  }
+
   private handlePick = (event: PointerEvent): void => {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const pointer = new THREE.Vector2(
@@ -195,10 +273,14 @@ export class ModelManager {
         geometries.add(obj.geometry)
         const list = Array.isArray(obj.material) ? obj.material : [obj.material]
         list.forEach((m) => materials.add(m))
+      } else if (obj instanceof THREE.Sprite) {
+        materials.add(obj.material)
       }
     })
     geometries.forEach((g) => g.dispose())
     materials.forEach((m) => m.dispose())
+    this.valueLabels.forEach(({ texture }) => texture.dispose())
+    this.valueLabels.clear()
     this.moduleGroup.clear()
     this.cabinets.clear()
     // 共享纹理随整个 ModelManager 生命周期复用，不在单次 buildModule 中重复释放
