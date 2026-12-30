@@ -194,6 +194,8 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 
 系统包仅需 `mosquitto`、`python3.14-venv`、`python3-pip`（`apt install`）。启动与停止：`/opt/iot/start.sh` / `/opt/iot/stop.sh`。
 
+Ubuntu 的 AppArmor 限制 `mosquitto` 只能读取 `/etc/mosquitto/` 下的配置，且 apt 安装后会自动拉起系统 mosquitto 服务占用 `0.0.0.0:1883`。因此海外节点已 `systemctl disable mosquitto`，并由 `start.sh` 将仅回环监听配置写到 `/etc/mosquitto/iot.conf`（`user root`、`listener 1883 127.0.0.1`、`allow_anonymous true`、`persistence false`），再用 `mosquitto -c /etc/mosquitto/iot.conf` 启动。
+
 站点配置文件（服务器本地，不入库）：
 
 - `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：80 端口仅保留 `.well-known` 校验、其余 301 跳转 HTTPS；443 端口 `root` 指向 `/opt/iot/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `/opt/iot/dist-demo`，并拒绝敏感文件/目录访问；启用 HTTP/2、HTTP/3、HSTS。
