@@ -180,20 +180,32 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 
 ## 7. 子域名部署（iot.yunchengsoft.cn）
 
-已在宝塔 nginx 上按 `resource.yunchengsoft.cn` 的模式配置子域名站点，`iot-collector`、模拟器、Mosquitto 与后端均只监听 `127.0.0.1`，**不需要新增云安全组规则**：公网只经 nginx 已放行的 `80/443` 进入，再由 nginx 在本机回环反代到 `127.0.0.1:8010`。
+当前服务运行在**海外节点**（`95.216.162.162`，Ubuntu 26.04 x86_64，1 核 / 927Mi，宝塔 + Python 3.14.4），国内腾讯云节点已停止 IoT 相关程序（其余站点与 `resource_alert` 不动）。`iot-collector`、模拟器、Mosquitto 与后端均只监听 `127.0.0.1`，**不需要新增云安全组规则**：公网只经 nginx 已放行的 `80/443` 进入，再由 nginx 在本机回环反代到 `127.0.0.1:8010`。
+
+海外节点为 1 核 1G，不做编译，仅部署可运行产物到 `/opt/iot`：
+
+| 路径 | 来源 |
+| --- | --- |
+| `/opt/iot/iot-collector` | 国内 CentOS Stream 9 编译的 x86-64 ELF 二进制（仅依赖 glibc，Ubuntu 26.04 直接运行） |
+| `/opt/iot/backend/`、`simulator/`、`configs/`、`requirements.txt` | 后端与模拟器运行时代码 |
+| `/opt/iot/dist/`、`dist-demo/` | 前端构建产物（海外不装 Node/npm） |
+| `/opt/iot/.venv/` | Python 3.14.4 虚拟环境，安装 `requirements.txt` |
+| `/opt/iot/start.sh`、`stop.sh` | 适配扁平目录的启停脚本；`/opt/iot/iot.db` 为 SQLite 数据 |
+
+系统包仅需 `mosquitto`、`python3.14-venv`、`python3-pip`（`apt install`）。启动与停止：`/opt/iot/start.sh` / `/opt/iot/stop.sh`。
 
 站点配置文件（服务器本地，不入库）：
 
-- `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：80 端口仅保留 `.well-known` 校验、其余 301 跳转 HTTPS；443 端口 `root` 指向 `/kwg/iot/src/frontend/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `dist-demo`，并拒绝敏感文件/目录访问；启用 HTTP/2、HTTP/3、HSTS。
+- `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：80 端口仅保留 `.well-known` 校验、其余 301 跳转 HTTPS；443 端口 `root` 指向 `/opt/iot/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `/opt/iot/dist-demo`，并拒绝敏感文件/目录访问；启用 HTTP/2、HTTP/3、HSTS。
 - `/www/server/panel/vhost/nginx/well-known/iot.yunchengsoft.cn.conf`：证书续期 HTTP-01 校验占位。
 
 前端使用相对路径 `/api` 与 `window.location.host`，因此**前端代码无需改动**；后端 `IOT_CORS_ORIGINS` 可设为 `https://iot.yunchengsoft.cn`（同源反代下不强制）。
 
 前端展示覆盖两台模拟设备的全部测点：`MetricCards.vue` 顶部汇总平均温度、平均湿度、平均电压与总功率；3D 视图 `ModelManager.ts` 在每台机柜上方悬浮数字看板（温湿度一组、电表一组，随遥测实时重绘 CanvasTexture），`DashboardView.vue` 另附两组数值读数栏；测点中文名与单位统一由 `stores/telemetry.ts` 的 `POINT_META` 维护。官网静态演示 `dist-demo` 复用同一套指标卡与 3D 看板。
 
-**DNS 与 SSL 证书**：DNS A 记录 `iot.yunchengsoft.cn → 114.132.52.83` 与通配符证书 `*.yunchengsoft.cn`（Let's Encrypt，DNS 验证，已部署于 `resource.yunchengsoft.cn`）均已由域名/证书管理员配置完成，覆盖 `iot.yunchengsoft.cn`，无需新申请证书。`/www/server/panel/vhost/cert/iot.yunchengsoft.cn/` 下的 `fullchain.pem`、`privkey.pem` 以软链指向 `resource.yunchengsoft.cn` 证书目录，通配符证书续期时自动同步。
+**DNS 与 SSL 证书**：DNS A 记录 `iot.yunchengsoft.cn → 95.216.162.162`；通配符证书 `*.yunchengsoft.cn`（Let's Encrypt，DNS 验证，有效期至 2027-03-18）从国内节点复制到海外 `/www/server/panel/vhost/cert/iot.yunchengsoft.cn/` 的 `fullchain.pem`、`privkey.pem`。
 
-已验证：`http://iot.yunchengsoft.cn` 301 跳转 HTTPS，HTTPS 下前端、`/api/health`、`/api/devices`、`/demo/`、静态资源均 200，`/ws/telemetry` WSS 握手返回 101 并收到首帧 `snapshot`。
+已验证：`http://iot.yunchengsoft.cn` 301 跳转 HTTPS，公网 `https://iot.yunchengsoft.cn` 返回 200，`/api/health`、`/api/devices`、`/demo/`、静态资源均 200，`/ws/telemetry` WSS 握手返回 101 并持续收到 `snapshot` 与 `telemetry_batch` 增量。
 
 依赖说明：后端 uvicorn 需 `websockets`（已固定 `websockets==15.0.1` 于 `requirements.txt` 与 `src/backend/pyproject.toml`）才能处理 `/ws/telemetry` 升级请求，否则握手返回 404。
 
