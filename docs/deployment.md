@@ -196,6 +196,17 @@ curl -X POST http://127.0.0.1:15020/faults -H 'Content-Type: application/json' \
 
 Ubuntu 的 AppArmor 限制 `mosquitto` 只能读取 `/etc/mosquitto/` 下的配置，且 apt 安装后会自动拉起系统 mosquitto 服务占用 `0.0.0.0:1883`。因此海外节点已 `systemctl disable mosquitto`，并由 `start.sh` 将仅回环监听配置写到 `/etc/mosquitto/iot.conf`（`user root`、`listener 1883 127.0.0.1`、`allow_anonymous true`、`persistence false`），再用 `mosquitto -c /etc/mosquitto/iot.conf` 启动。
 
+**海外编译环境可行性（1 核 / 927Mi 内存 + 1G swap，Ubuntu 26.04）**：已实测可在海外节点从源码完整编译，无需依赖国内机器。`apt install cmake ninja-build gcc nodejs npm` 后 `npm install -g npm@10.9.9`（Ubuntu apt 自带 npm 9.2.0 与 lockfile v3 不兼容）。实测结果：
+
+| 环节 | 命令 | 耗时 | 峰值内存 | 结果 |
+| --- | --- | --- | --- | --- |
+| 采集器 | `cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DIOT_DEPS_MODE=LOCAL -DIOT_COLLECTOR_ENABLE_TLS=OFF && cmake --build build/linux --parallel 2` | 6.3s | 57MB | 通过（gcc 15.2 仅第三方库警告） |
+| 前端依赖 | `npm ci --no-audit --no-fund` | 10s | 95MB | 通过 |
+| 前端类型检查 | `npm run type-check` | 8.5s | 413MB | 通过 |
+| 前端构建 | `npm run build` | — | 419MB | 通过 |
+
+全程零 swap，1G 内存足够；编译期峰值内存约 420MB，与运行期（约 230MB）错开执行即可。因此国内腾讯云节点删除后，海外节点可独立承担编译与运行；如需原地重编译采集器，用上式生成的 `build/linux/src/collector/iot-collector` 替换 `/opt/iot/iot-collector` 并重启即可（注意采集器需与后端同前缀 `dc/site01/mm01`）。
+
 站点配置文件（服务器本地，不入库）：
 
 - `/www/server/panel/vhost/nginx/iot.yunchengsoft.cn.conf`：80 端口仅保留 `.well-known` 校验、其余 301 跳转 HTTPS；443 端口 `root` 指向 `/opt/iot/dist`，`location /api/` 与 `location /ws/` 反代到 `127.0.0.1:8010`（`/ws/` 配 `proxy_http_version 1.1`、`Upgrade`、`Connection "upgrade"`、`proxy_read_timeout 3600s`），`location /demo/` 以 `alias` 托管 `/opt/iot/dist-demo`，并拒绝敏感文件/目录访问；启用 HTTP/2、HTTP/3、HSTS。
