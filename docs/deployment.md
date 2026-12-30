@@ -211,7 +211,9 @@ Ubuntu 的 AppArmor 限制 `mosquitto` 只能读取 `/etc/mosquitto/` 下的配�
 
 依赖说明：后端 uvicorn 需 `websockets`（已固定 `websockets==15.0.1` 于 `requirements.txt` 与 `src/backend/pyproject.toml`）才能处理 `/ws/telemetry` 升级请求，否则握手返回 404。
 
-安全提醒：当前 IoT 后端无鉴权，`/api/config`（设备/点表增删改与热加载）及 `/api/alarms` 写接口在公网可达；若需保护，可在 nginx 为 `/api/config` 等管理路径增加 HTTP Basic 认证（参考 `resource.yunchengsoft.cn` 的 `extension/.../resource_alert_auth.conf`），或仅在内网开放管理接口。Mosquitto 认证与 ACL、持久数据库、阶段 7 安全加固仍待后续处理。
+**管理接口 Basic 认证**：海外 nginx 已对 `/api/config`（全部方法，含设备/点表增删改、reload、导出）与 `/api/alarms` 的写方法（`limit_except GET HEAD OPTIONS`，即确认/静默/备注）加 HTTP Basic 认证，凭据文件 `/www/server/nginx/conf/.htpasswd_iot`（`root:www 640`，bcrypt）。前端展示所需的 GET `/api/alarms`、`/api/history`、`/api/devices`、`/api/health` 及 `/ws/telemetry` 保持公开；用户在前端点击告警「确认/静默/备注」时浏览器会弹出认证框。无凭据访问受保护接口返回 401。修改账号密码：`htpasswd -B /www/server/nginx/conf/.htpasswd_iot <用户名>`。
+
+认证仅拦截未授权访问/自动化扫描，不等同于完整安全体系（无细粒度角色、限流、审计日志；凭据依赖 HTTPS 加密传输）。Mosquitto 认证与 ACL、持久数据库、阶段 7 安全加固仍待后续处理。
 
 ## 8. 已知问题
 
