@@ -169,7 +169,7 @@ export IOT_MQTT_PASSWORD="your-password"
 
 ### 5.3 FastAPI 后端
 
-要求 Python 3.12 或更高版本：
+要求 Python 3.14 或更高版本：
 
 ```bash
 python3 -m venv .venv

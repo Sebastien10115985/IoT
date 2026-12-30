@@ -9,7 +9,7 @@
 | 组件 | 要求 | 本机已验证版本 |
 | --- | --- | --- |
 | 编译器 / 构建 | GCC、CMake、Ninja | GCC 11.5.0、CMake 3.31.8、Ninja 1.10.2 |
-| Python | 3.10+（后端与模拟器） | Python 3.12.16，虚拟环境 `.venv` |
+| Python | 3.14+（后端与模拟器） | Python 3.14.4，虚拟环境 `.venv` |
 | Node.js | ≥ 20.19（前端构建） | Node v22.23.5、npm 10.9.9 |
 | MQTT Broker | Eclipse Mosquitto 2.x | Mosquitto 2.0.23 |
 | OpenSSL | 默认 TLS 构建关闭，可选 | 系统 OpenSSL |
